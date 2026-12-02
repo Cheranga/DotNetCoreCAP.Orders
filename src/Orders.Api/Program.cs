@@ -2,9 +2,11 @@ using System.Text.Json.Serialization;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using Orders.Api.Features;
+using Orders.Api.Features.AwaitingStock;
 using Orders.Api.Features.CreateOrder;
-using Orders.Api.Messaging;
-using Orders.Api.Persistence;
+using Orders.Api.Features.FullfilledOrder;
+using Orders.Api.Features.RejectedOrder;
+using Orders.Api.Infrastructure.Persistence;
 using Orders.Contracts.V1;
 
 var builder = WebApplication.CreateBuilder(args);

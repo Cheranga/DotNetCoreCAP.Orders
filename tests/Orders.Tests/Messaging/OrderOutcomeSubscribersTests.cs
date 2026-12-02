@@ -4,8 +4,10 @@ using System.Reflection;
 using DotNetCore.CAP;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Orders.Api.Messaging;
-using Orders.Api.Persistence;
+using Orders.Api.Features.AwaitingStock;
+using Orders.Api.Features.FullfilledOrder;
+using Orders.Api.Features.RejectedOrder;
+using Orders.Api.Infrastructure.Persistence;
 using Orders.Contracts.V1;
 
 namespace Orders.Tests.Messaging;

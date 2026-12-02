@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
-using Orders.Api.Persistence;
+using Orders.Api.Infrastructure.Persistence;
 
 namespace Orders.Api.Features.GetOrder;
 

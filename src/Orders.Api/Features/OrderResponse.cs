@@ -1,4 +1,4 @@
-using Orders.Api.Models;
+using Orders.Api.Domain;
 
 namespace Orders.Api.Features;
 

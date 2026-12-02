@@ -1,4 +1,4 @@
-namespace Orders.Api.Models;
+namespace Orders.Api.Domain;
 
 /// <summary>Represents a requested quantity of a SKU within an order.</summary>
 public sealed class OrderLine

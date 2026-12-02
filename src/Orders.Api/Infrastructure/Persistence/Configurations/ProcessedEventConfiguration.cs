@@ -1,8 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using Orders.Api.Models;
+using Orders.Api.Domain;
 
-namespace Orders.Api.Persistence.Configurations;
+namespace Orders.Api.Infrastructure.Persistence.Configurations;
 
 /// <summary>Configures the order service's processed event mapping.</summary>
 internal sealed class ProcessedEventConfiguration : IEntityTypeConfiguration<ProcessedEvent>

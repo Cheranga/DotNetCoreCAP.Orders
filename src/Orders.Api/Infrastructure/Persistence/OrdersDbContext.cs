@@ -1,8 +1,8 @@
 using Microsoft.EntityFrameworkCore;
-using Orders.Api.Models;
-using Orders.Api.Persistence.Configurations;
+using Orders.Api.Domain;
+using Orders.Api.Infrastructure.Persistence.Configurations;
 
-namespace Orders.Api.Persistence;
+namespace Orders.Api.Infrastructure.Persistence;
 
 /// <summary>Stores orders and processed events in the orders schema.</summary>
 /// <param name="options">The database options.</param>

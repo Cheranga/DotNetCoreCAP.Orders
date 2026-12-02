@@ -1,4 +1,4 @@
-namespace Orders.Api.Models;
+namespace Orders.Api.Domain;
 
 /// <summary>Represents the lifecycle of an order.</summary>
 public enum OrderStatus

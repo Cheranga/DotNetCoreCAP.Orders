@@ -1,8 +1,8 @@
 using DotNetCore.CAP;
 using FluentValidation;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Orders.Api.Models;
-using Orders.Api.Persistence;
+using Orders.Api.Domain;
+using Orders.Api.Infrastructure.Persistence;
 using Orders.Contracts.V1;
 
 namespace Orders.Api.Features.CreateOrder;

@@ -1,4 +1,4 @@
-namespace Orders.Api.Models;
+namespace Orders.Api.Domain;
 
 /// <summary>Represents an order and its requested items.</summary>
 public sealed class Order

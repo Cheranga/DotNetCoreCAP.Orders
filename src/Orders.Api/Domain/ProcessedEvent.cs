@@ -1,4 +1,4 @@
-namespace Orders.Api.Models;
+namespace Orders.Api.Domain;
 
 /// <summary>Records an event already handled by the order service.</summary>
 /// <param name="EventId">The unique event identifier.</param>

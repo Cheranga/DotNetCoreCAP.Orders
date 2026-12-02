@@ -1,10 +1,10 @@
 using DotNetCore.CAP;
 using Microsoft.EntityFrameworkCore;
-using Orders.Api.Models;
-using Orders.Api.Persistence;
+using Orders.Api.Domain;
+using Orders.Api.Infrastructure.Persistence;
 using Orders.Contracts.V1;
 
-namespace Orders.Api.Messaging;
+namespace Orders.Api.Features.AwaitingStock;
 
 /// <summary>Handles inventory events indicating an order is waiting for stock.</summary>
 /// <param name="db">The orders database context.</param>

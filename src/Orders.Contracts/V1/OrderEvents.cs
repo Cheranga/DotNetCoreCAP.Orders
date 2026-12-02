@@ -1,16 +1,16 @@
 namespace Orders.Contracts.V1;
 
-/// <summary>Stable CAP event names shared by both services.</summary>
+/// <summary>CAP event names shared by both services and matched to their contract type names.</summary>
 public static class OrderEventNames
 {
     /// <summary>An order is ready for inventory processing.</summary>
-    public const string Submitted = "orders.submitted.v1";
+    public const string Submitted = nameof(OrderSubmitted);
 
     /// <summary>Inventory reservations were created.</summary>
-    public const string Fulfilled = "orders.fulfilled.v1";
+    public const string Fulfilled = nameof(OrderFulfilled);
 
     /// <summary>Inventory rejected an order.</summary>
-    public const string Rejected = "orders.rejected.v1";
+    public const string Rejected = nameof(OrderRejected);
 }
 
 /// <summary>One SKU and quantity in an order event.</summary>

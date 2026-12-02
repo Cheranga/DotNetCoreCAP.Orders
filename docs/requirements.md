@@ -27,6 +27,11 @@ storage providers.
 
 ASB will be used for message transport between the order management api and the inventory processing service.
 
+* The Orders API publishes `OrderSubmitted` to `accepted-orders`; the inventory service subscribes to it.
+* The inventory service publishes `OrderFulfilled` and `OrderRejected` to `order-status`; the Orders API subscribes to them.
+* Emulator subscriptions use correlation rules matching the CAP event names. Contract types live in the `V1` namespace,
+  while the event names match their CLR type names for CAP custom producer routing.
+
 ### SQL Server
 
 To store the order and inventory data, we will use SQL Server as the database management system.

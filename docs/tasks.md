@@ -14,9 +14,9 @@ The scope has changed to EF Core with DbUp, separate service databases, and a re
   SQL Server, DbUp, FluentValidation, and Testcontainers.
 - [x] **T004** Define configuration keys and local service ports for SQL Server and the Azure Service Bus emulator; keep
   credentials out of tracked configuration.
-- [x] **T005** Configure the Azure Service Bus emulator for CAP with pre-created topic/subscriptions and
-  `AutoProvision = false`; document container and Testcontainers constraints. Verified CAP publish/subscribe end to end
-  using Podman Compose (Docker engine was unavailable).
+- [ ] **T005** Configure the Azure Service Bus emulator for CAP with pre-created topics, subscriptions, and rules and
+  `AutoProvision = false`; document container and Testcontainers constraints. Emulator startup reported both topics
+  and their configured filters; the new two-topic setup still requires effective-rule and end-to-end verification.
 - [x] **T006** Add container and Compose configuration for SQL Server and the Azure Service Bus emulator.
 - [x] **T007** Add development-only environment configuration examples and ignore any local secret or override files.
 
@@ -43,8 +43,8 @@ The scope has changed to EF Core with DbUp, separate service databases, and a re
 
 ## 3. Shared Contracts and CAP Configuration
 
-- [x] **T015** Define versioned `OrderSubmitted`, `OrderFulfilled`, and `OrderRejected` event contracts in
-  `Orders.Contracts` and assign stable CAP event names.
+- [x] **T015** Define `OrderSubmitted`, `OrderFulfilled`, and `OrderRejected` contracts in the `V1` namespace.
+  CAP event names match the contract type names for custom producer routing and are not independently versioned.
 - [x] **T016** Configure CAP SQL Server storage for each service using its own database and service-appropriate
   schema/table settings.
 - [x] **T017** Configure CAP Azure Service Bus transport for the local emulator using environment-provided connection

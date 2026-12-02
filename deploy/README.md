@@ -28,7 +28,20 @@ The database connection strings use SQL authentication with the local SA account
 
 ## CAP and Emulator Compatibility
 
-CAP's Azure Service Bus provider uses `Azure.Messaging.ServiceBus` 7.20.1, the SDK version Microsoft documents as supporting the emulator. The emulator supports AMQP over TCP (not AMQP WebSockets). Configure CAP with `AutoProvision = false` for this emulator setup: CAP otherwise uses its administration client against the default HTTP management port, whereas the emulator's management API is on port 5300. `Config.json` therefore pre-creates the CAP `cap` topic and the `orders-api.v1` and `orders-inventory-service.v1` subscriptions. CAP appends `.v1` to consumer group names; keep the base group names in code aligned with these configured subscriptions.
+CAP's Azure Service Bus provider uses `Azure.Messaging.ServiceBus` 7.20.1, the SDK version Microsoft documents as supporting the emulator. The emulator supports AMQP over TCP (not AMQP WebSockets). CAP uses `AutoProvision = false` for this emulator setup: CAP otherwise uses its administration client against the default HTTP management port, whereas the emulator's management API is on port 5300. CAP does not create subscription rules when auto-provisioning is disabled.
+
+`Config.json` pre-creates the topics, subscriptions, and correlation rules. The rules match the Service Bus message Subject, which CAP sets to the event name:
+
+| Topic | Subscription | Event names |
+| --- | --- | --- |
+| `accepted-orders` | `orders-inventory-service.v1` | `OrderSubmitted` |
+| `order-status` | `orders-api.v1` | `OrderFulfilled`, `OrderRejected` |
+
+CAP appends `.v1` to consumer group names; keep the base group names in code aligned with these configured subscriptions. The emulator's `Label` rule field matches the Service Bus Subject. CAP's `TopicPath` specifies the topic each service consumes from; its custom producers route outgoing events to the other topic. The producer's generic type name must exactly match the published CAP event name, so the shared event name constants use `nameof` their contract types. Renaming a contract type therefore changes its wire name and requires a coordinated migration.
+
+CAP falls back to `TopicPath` when an event name has no matching custom producer. Add an explicit producer mapping for each new outgoing event and a corresponding subscription rule. Verify the effective broker rules do not include a catch-all `$Default` rule; otherwise nonmatching messages can still reach the subscription.
+
+This replaces the previous `cap` topic and the `orders.submitted.v1`, `orders.fulfilled.v1`, and `orders.rejected.v1` wire names. For an existing deployment, drain or explicitly migrate pending CAP outbox records and broker messages before switching producers and consumers; the new handlers and rules do not consume the old names. Coordinate external consumers too. The emulator loses its entities and messages on restart, so inspect pending messages before recreating it with the updated configuration. In Azure, either provision matching topics, subscriptions and rules externally with `AutoProvision = false`, or let CAP manage them; CAP may remove rules that do not match its subscriber configuration.
 
 The emulator is a development/test-only service. It does not preserve broker entities or messages when its container restarts, and Microsoft recommends sequential test scenarios. Automated integration testing is deferred.
 
@@ -49,6 +62,8 @@ podman compose --env-file deploy/.env -f deploy/compose.yaml up -d
 ```
 
 SQL Server's health check runs a query with `sqlcmd`, using `SQLCMDPASSWORD` set to the same value as `MSSQL_SA_PASSWORD`. Compose starts SQL Server before the emulator without waiting for health; the emulator checks its own SQL dependency during startup. Check emulator readiness at `http://localhost:5300/health` before connecting. Stop the local stack with the corresponding `compose ... down` command.
+
+The emulator reads `servicebus/Config.json` at startup. After changing it, restart the emulator using `podman compose --env-file deploy/.env -f deploy/compose.yaml restart servicebus-emulator` from the repository root, or use `docker compose` instead. **Restarting discards emulator messages and entities.** Review any pending messages first. Check the emulator logs for topic, subscription, and filter creation; successful startup alone does not verify end-to-end delivery or the absence of a catch-all rule.
 
 ## Database Migrations
 

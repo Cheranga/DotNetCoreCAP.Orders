@@ -69,7 +69,7 @@ Add only the supporting projects needed by the implementation:
 - `deploy/compose.yaml`
   - Local SQL Server and Azure Service Bus emulator infrastructure
 - `deploy/servicebus/Config.json`
-  - Emulator namespace, CAP topic, and consumer-group subscriptions
+  - Emulator namespace, Service Bus topics, consumer-group subscriptions, and event-name rules
 - `deploy/.env.example` and `deploy/README.md`
   - Local-only environment settings and container instructions
 - `docs/blog.md`
@@ -107,10 +107,10 @@ Add only the supporting projects needed by the implementation:
 - [x] Use Azure Service Bus as CAP's message transport.
 - [ ] Store CAP outbox records in the SQL Server database.
 - [x] Configure CAP's broker connection for local emulator usage.
-- [x] Preconfigure the emulator's `cap` topic and versioned consumer-group subscriptions; set CAP `AutoProvision` to `false` because its management client does not target the emulator's non-default management port.
+- [ ] Preconfigure `accepted-orders` and `order-status` with consumer-group subscriptions and event-name correlation rules; set CAP `AutoProvision` to `false` because its management client does not target the emulator's non-default management port. Emulator startup reported both topics and configured filters; end-to-end routing and effective rules still need verification.
 - [x] Define local emulator and SQL Server settings through environment variables; do not add cloud authentication.
 - [ ] Keep secrets out of source control and use environment variables or secret managers.
-- [x] Define explicit event names and versioned contract namespaces.
+- [x] Define CAP event names matching the contract type names for custom producer routing, and keep the contracts in a versioned namespace. The wire names themselves are not versioned.
 - [ ] Configure retry and failure behavior suitable for a demo.
 - [ ] Verify that CAP dashboard exposure is disabled or access-controlled outside local development.
 

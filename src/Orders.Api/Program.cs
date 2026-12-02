@@ -5,6 +5,7 @@ using Orders.Api.Features;
 using Orders.Api.Features.CreateOrder;
 using Orders.Api.Messaging;
 using Orders.Api.Persistence;
+using Orders.Contracts.V1;
 
 var builder = WebApplication.CreateBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("OrdersDb")
@@ -22,8 +23,9 @@ builder.Services.AddCap(options =>
     options.UseAzureServiceBus(bus =>
     {
         bus.ConnectionString = broker;
-        bus.TopicPath = "cap";
+        bus.TopicPath = "order-status";
         bus.AutoProvision = false;
+        bus.ConfigureCustomProducer<OrderSubmitted>(producer => producer.UseTopic("accepted-orders"));
     });
 });
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));

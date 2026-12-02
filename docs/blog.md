@@ -24,10 +24,10 @@ Orders accept quantities from 1 to 100. So quantity 11 is a valid request, but i
 ```mermaid
 flowchart LR
     Client -->|POST /orders| API[Orders API]
-    API -->|OrderSubmitted| Bus[CAP + Azure Service Bus]
-    Bus --> Inventory[Inventory service]
-    Inventory -->|OrderFulfilled / OrderRejected| Bus
-    Bus --> API
+    API -->|OrderSubmitted| Accepted[accepted-orders topic]
+    Accepted --> Inventory[Inventory service]
+    Inventory -->|OrderFulfilled / OrderRejected| Status[order-status topic]
+    Status --> API
     Client -->|GET /orders/id| API
     API --> OrdersDB[(Orders database)]
     Inventory --> InventoryDB[(Inventory database)]
@@ -97,16 +97,17 @@ sequenceDiagram
     participant Client
     participant API as Orders API
     participant ODB as Orders DB
-    participant Bus as Service Bus
+    participant Accepted as accepted-orders topic
     participant Inventory
     participant IDB as Inventory DB
+    participant Status as order-status topic
 
     Client->>API: POST /orders
     API->>ODB: Save Created order and outbox event
     API->>ODB: Commit transaction
     API-->>Client: 201 Created
-    ODB-->>Bus: CAP delivers OrderSubmitted after commit
-    Bus->>Inventory: OrderSubmitted
+    ODB-->>Accepted: CAP delivers OrderSubmitted after commit
+    Accepted->>Inventory: OrderSubmitted
     Inventory->>IDB: Begin transaction
     Inventory->>IDB: Record event ID
     alt Any item quantity > 10
@@ -115,8 +116,8 @@ sequenceDiagram
         Inventory->>IDB: Save reservations and OrderFulfilled in outbox
     end
     Inventory->>IDB: Commit transaction
-    IDB-->>Bus: CAP delivers outcome after commit
-    Bus->>API: Inventory outcome
+    IDB-->>Status: CAP delivers outcome after commit
+    Status->>API: Inventory outcome
     API->>ODB: Update only if status is Created
     Client->>API: GET /orders/{orderId}
     API-->>Client: Current order status
@@ -141,7 +142,35 @@ await transaction.CommitAsync(cancellationToken);
 
 The SQL Server EF Core provider generates the order's sequential GUID on the client. The event is constructed after saving, and its own event ID is distinct from the order ID. The explicit commit makes the order and CAP's outgoing message durable together. The endpoint returns `201 Created` with a location for the order; that response is not a guarantee that inventory has finished.
 
-The shared contracts use versioned event names: `orders.submitted.v1`, `orders.fulfilled.v1`, and `orders.rejected.v1`. The `.v1` suffix in these event names is separate from the `.v1` suffix CAP adds to its consumer-group subscription names.
+The shared contracts live in a `V1` namespace. Their CAP event names are `OrderSubmitted`, `OrderFulfilled`, and `OrderRejected`: each name matches its .NET contract type, as required by CAP's custom producer mapping. The names themselves do not include a version, and renaming a type changes its wire name. The `.v1` suffix on the consumer-group subscription names is separate from contract versioning.
+
+### Two topics, three events
+
+The Orders API publishes `OrderSubmitted` to `accepted-orders`. Inventory consumes it there and publishes either `OrderFulfilled` or `OrderRejected` to `order-status`, where the API consumes the outcome.
+
+Each service sets CAP's `TopicPath` to its **incoming** topic. A custom producer selects a different **outgoing** topic:
+
+```csharp
+// Orders API: listen for inventory outcomes and publish submissions.
+bus.TopicPath = "order-status";
+bus.ConfigureCustomProducer<OrderSubmitted>(producer => producer.UseTopic("accepted-orders"));
+
+// Inventory service: listen for submissions and publish outcomes.
+bus.TopicPath = "accepted-orders";
+bus.ConfigureCustomProducer<OrderFulfilled>(producer => producer.UseTopic("order-status"));
+bus.ConfigureCustomProducer<OrderRejected>(producer => producer.UseTopic("order-status"));
+```
+
+These are snippets from the two services' separate CAP configurations, not one shared configuration. CAP still stores the outgoing message in its outbox and delivers it after commit. If a published event name has no matching custom producer, CAP falls back to the service's `TopicPath`, so each new outgoing event needs a matching producer configuration.
+
+The emulator pre-creates subscriptions and correlation rules. CAP sets the Service Bus message Subject to the event name; each rule matches that Subject:
+
+| Topic | Subscription | Matching events |
+|---|---|---|
+| `accepted-orders` | `orders-inventory-service.v1` | `OrderSubmitted` |
+| `order-status` | `orders-api.v1` | `OrderFulfilled`, `OrderRejected` |
+
+The broker rule selects the subscription; CAP then selects the handler. With `AutoProvision = false`, CAP does not create or update these rules. See the [local infrastructure guide](../deploy/README.md) for setup and migration considerations.
 
 ## Keeping schema changes separate from application code
 
@@ -180,7 +209,7 @@ podman compose --env-file deploy\.env -f deploy\compose.yaml logs orders-migrati
 
 Both migration containers should exit with code `0`. Check emulator readiness at `http://localhost:5300/health`. See the [local infrastructure guide](../deploy/README.md) for ports and further setup details.
 
-For the emulator setup, Compose pre-creates the CAP topic and subscriptions. CAP consumer groups use the default `v1` suffix, so the subscription names end in `.v1`. The services use matching group names and `AutoProvision = false`; see the infrastructure guide for why this is needed with the emulator.
+For the emulator setup, Compose pre-creates both topics, their subscriptions, and matching correlation rules. CAP consumer groups use the default `v1` suffix, so the subscription names end in `.v1`. The services use matching group names and `AutoProvision = false`; see the infrastructure guide for why this is needed with the emulator.
 
 ### Configure and start the host services
 

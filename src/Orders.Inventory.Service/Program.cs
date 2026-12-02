@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Orders.Inventory.Service.Messaging;
 using Orders.Inventory.Service.Persistence;
+using Orders.Contracts.V1;
 
 var builder = Host.CreateApplicationBuilder(args);
 builder.Configuration.AddJsonFile("appsettings.json", optional: false, reloadOnChange: true)
@@ -29,8 +30,10 @@ builder.Services.AddCap(options =>
     options.UseAzureServiceBus(bus =>
     {
         bus.ConnectionString = broker;
-        bus.TopicPath = "cap";
+        bus.TopicPath = "accepted-orders";
         bus.AutoProvision = false;
+        bus.ConfigureCustomProducer<OrderFulfilled>(producer => producer.UseTopic("order-status"));
+        bus.ConfigureCustomProducer<OrderRejected>(producer => producer.UseTopic("order-status"));
     });
 });
 await builder.Build().RunAsync();

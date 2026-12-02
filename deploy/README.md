@@ -52,7 +52,7 @@ Compose starts SQL Server before the emulator but does not wait for SQL Server t
 
 ## Database Migrations
 
-The current scripts describe the reservation-based demo. EF Core mappings and service behavior are still being implemented.
+The current scripts describe the reservation-based demo. Each service uses its own EF Core context and CAP storage schema in the shared database.
 
 Start SQL Server first, then run migrations **before starting either application**. The runner is a separate command; the applications do not apply migrations on startup. It requires permission to create the target database if it does not exist and to create schemas, tables, and indexes.
 
@@ -64,7 +64,7 @@ $env:ConnectionStrings__Orders = 'Server=127.0.0.1,1433;Database=Orders;User Id=
 dotnet run --project src\Orders.Migrations\Orders.Migrations.csproj
 ```
 
-The runner rejects missing connection strings and SQL Server system databases, and exits nonzero on failure. Do not commit credentials. When both services are implemented, configure `ConnectionStrings__Orders` and `ConnectionStrings__Inventory` to point to this same `Orders` database; they use separate schemas.
+The runner rejects missing connection strings and SQL Server system databases, and exits nonzero on failure. Do not commit credentials. Configure `ConnectionStrings__Orders` and `ConnectionStrings__Inventory` to point to this same `Orders` database; they use separate schemas.
 
 DbUp applies embedded scripts in numeric order, one transaction per script, and records completed scripts in `dbo.SchemaVersions`:
 
@@ -78,7 +78,31 @@ Rerunning migrations skips journaled scripts and does not reset existing records
 
 The existing tables retain primary keys, foreign keys, and uniqueness constraints but omit SQL check constraints. Application validation and processing must enforce business rules; the database alone does not enforce them.
 
-The scripts use `datetimeoffset` for timestamps and a string order status. EF Core must map the `OrderStatus` enum to the stored string explicitly.
+The scripts use `datetimeoffset` for timestamps and a string order status. EF Core maps the `OrderStatus` enum to that stored string.
+
+## Run the services on the host
+
+After migrations complete, configure both connection strings and the emulator connection in **each** PowerShell session that starts a service. Replace the password and port with your local values:
+
+```powershell
+$env:ConnectionStrings__Orders = 'Server=127.0.0.1,1433;Database=Orders;User Id=sa;Password=<local-password>;Encrypt=True;TrustServerCertificate=True'
+$env:ConnectionStrings__Inventory = $env:ConnectionStrings__Orders
+$env:AzureServiceBus__ConnectionString = 'Endpoint=sb://localhost;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;'
+```
+
+In one session, start the inventory consumer:
+
+```powershell
+dotnet run --project src\Orders.Inventory.Service\Orders.Inventory.Service.csproj
+```
+
+In another configured session, start the API:
+
+```powershell
+dotnet run --project src\Orders.Api\Orders.Api.csproj --no-launch-profile --urls http://127.0.0.1:5187
+```
+
+CAP creates its own tables under `cap_orders` and `cap_inventory`; the SQL login must have permission to create them. Application services do not run DbUp migrations. Both hosts require the emulator connection when starting. Application container definitions and automated startup ordering remain future work.
 
 Automated testing will be addressed later; dedicated migration tests are not required.
 

@@ -1,17 +1,41 @@
-var builder = WebApplication.CreateBuilder(args);
+using System.Text.Json.Serialization;
+using FluentValidation;
+using Microsoft.EntityFrameworkCore;
+using Orders.Api.Features;
+using Orders.Api.Features.CreateOrder;
+using Orders.Api.Messaging;
+using Orders.Api.Persistence;
 
-// Add services to the container.
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
+var builder = WebApplication.CreateBuilder(args);
+var connectionString = builder.Configuration.GetConnectionString("Orders")
+    ?? throw new InvalidOperationException("ConnectionStrings:Orders is required.");
+var broker = builder.Configuration["AzureServiceBus:ConnectionString"]
+    ?? throw new InvalidOperationException("AzureServiceBus:ConnectionString is required.");
+
+builder.Services.AddDbContext<OrdersDbContext>(options => options.UseSqlServer(connectionString));
+builder.Services.AddScoped<IValidator<CreateOrderRequest>, CreateOrderValidator>();
+builder.Services.AddScoped<OrderOutcomeSubscriber>();
+builder.Services.AddCap(options =>
+{
+    options.DefaultGroupName = "orders-api";
+    options.UseSqlServer(sql => { sql.ConnectionString = connectionString; sql.Schema = "cap_orders"; });
+    options.UseAzureServiceBus(bus =>
+    {
+        bus.ConnectionString = broker;
+        bus.TopicPath = "cap";
+        bus.AutoProvision = false;
+    });
+});
+builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
-
-// Configure the HTTP request pipeline.
+app.UseExceptionHandler();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 }
 
-app.UseHttpsRedirection();
-
+app.MapOrderEndpoints();
 await app.RunAsync();

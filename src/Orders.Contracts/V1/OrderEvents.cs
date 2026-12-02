@@ -1,0 +1,36 @@
+namespace Orders.Contracts.V1;
+
+/// <summary>Stable CAP event names shared by both services.</summary>
+public static class OrderEventNames
+{
+    /// <summary>An order is ready for inventory processing.</summary>
+    public const string Submitted = "orders.submitted.v1";
+
+    /// <summary>Inventory reservations were created.</summary>
+    public const string Fulfilled = "orders.fulfilled.v1";
+
+    /// <summary>Inventory rejected an order.</summary>
+    public const string Rejected = "orders.rejected.v1";
+}
+
+/// <summary>One SKU and quantity in an order event.</summary>
+/// <param name="Sku">The SKU.</param>
+/// <param name="Quantity">The requested quantity.</param>
+public sealed record OrderItem(string Sku, int Quantity);
+
+/// <summary>Requests inventory processing for an order.</summary>
+/// <param name="EventId">The stable event identifier.</param>
+/// <param name="OrderId">The order identifier.</param>
+/// <param name="Items">The requested items.</param>
+public sealed record OrderSubmitted(Guid EventId, Guid OrderId, IReadOnlyList<OrderItem> Items);
+
+/// <summary>Reports that all items were reserved.</summary>
+/// <param name="EventId">The stable event identifier.</param>
+/// <param name="OrderId">The order identifier.</param>
+public sealed record OrderFulfilled(Guid EventId, Guid OrderId);
+
+/// <summary>Reports that an order was rejected.</summary>
+/// <param name="EventId">The stable event identifier.</param>
+/// <param name="OrderId">The order identifier.</param>
+/// <param name="Reason">The reason the order was rejected.</param>
+public sealed record OrderRejected(Guid EventId, Guid OrderId, string Reason);

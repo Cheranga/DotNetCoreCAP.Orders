@@ -85,25 +85,25 @@ Add only the supporting projects needed by the implementation:
 - [x] Create separate `orders` and `inventory` schemas in a shared SQL Server database.
 - [x] Use the shared `Orders.Migrations` DbUp runner for both services' scripts.
 - [x] Add a migration journal and document script execution order.
-- [ ] Align order models and tables with the simplified demo; retain GUID identifiers and `DateTimeOffset` timestamps.
+- [x] Align order models and tables with the simplified demo; retain GUID identifiers and `DateTimeOffset` timestamps.
 - [x] Replace stock-based inventory models and tables with reservation records.
-- [ ] Preserve the uniqueness needed to prevent duplicate CAP delivery effects.
+- [x] Preserve the uniqueness needed to prevent duplicate CAP delivery effects; replay of a fulfilled event was exercised against the emulator.
 - [ ] Ensure the separate DbUp runner completes before application services start; automatic startup ordering is planned under T049.
-- [ ] Align DbUp SQL scripts with EF Core mappings, including timestamp storage and an explicit enum mapping; do not use EF migrations.
+- [x] Align DbUp SQL scripts with EF Core mappings, including timestamp storage and an explicit enum mapping; do not use EF migrations.
 - [x] Verify the revised scripts apply and rerun safely against a temporary database.
-- [ ] Use a separate EF Core `DbContext` for each service, sharing CAP transactions when publishing messages.
+- [ ] Use a separate EF Core `DbContext` for each service, sharing CAP transactions when publishing messages. Implemented; rollback behavior remains to be verified.
 - [x] Remove the existing dedicated migration test; automated testing will be addressed later.
 
 ## 3. Configure DotNetCore.CAP
 
-- [ ] Use SQL Server as CAP's storage provider.
-- [ ] Use Azure Service Bus as CAP's message transport.
+- [x] Use SQL Server as CAP's storage provider.
+- [x] Use Azure Service Bus as CAP's message transport.
 - [ ] Store CAP outbox records in the SQL Server database.
-- [ ] Configure CAP's broker connection for local emulator usage.
+- [x] Configure CAP's broker connection for local emulator usage.
 - [x] Preconfigure the emulator's `cap` topic and versioned consumer-group subscriptions; set CAP `AutoProvision` to `false` because its management client does not target the emulator's non-default management port.
 - [x] Define local emulator and SQL Server settings through environment variables; do not add cloud authentication.
 - [ ] Keep secrets out of source control and use environment variables or secret managers.
-- [ ] Define explicit event names and versioned contract namespaces.
+- [x] Define explicit event names and versioned contract namespaces.
 - [ ] Configure retry and failure behavior suitable for a demo.
 - [ ] Verify that CAP dashboard exposure is disabled or access-controlled outside local development.
 
@@ -111,7 +111,7 @@ Add only the supporting projects needed by the implementation:
 
 - [ ] Implement vertical slices for create order and get order status.
 - [ ] Use immutable request and response records.
-- [ ] Add `CreateOrderRequestValidator` using FluentValidation.
+- [x] Add `CreateOrderValidator` using FluentValidation.
 - [ ] Validate:
   - Customer ID is present
   - At least one order line exists
@@ -119,7 +119,7 @@ Add only the supporting projects needed by the implementation:
   - SKU is present
   - Quantity is between 1 and 100
   - No SKU appears more than once
-- [ ] Return `201 Created` with `Location: /orders/{orderId}` for a new order.
+- [x] Return `201 Created` with `Location: /orders/{orderId}` for a new order.
 - [ ] Publish `OrderSubmitted` through the CAP outbox in the same database transaction as order creation.
 - [ ] Return `200 OK` for existing order lookups.
 - [ ] Return `404 Not Found` for unknown order IDs.
@@ -129,10 +129,10 @@ Add only the supporting projects needed by the implementation:
 
 ## 5. Implement Inventory Processing
 
-- [ ] Implement a CAP consumer for `OrderSubmitted`.
-- [ ] Ensure duplicate event deliveries cannot create duplicate reservations or repeat business effects.
+- [x] Implement a CAP consumer for `OrderSubmitted`.
+- [x] Ensure duplicate event deliveries cannot create duplicate reservations or repeat business effects; replay of a fulfilled event was exercised against the emulator.
 - [ ] Validate that the event's order ID and lines are well formed.
-- [ ] Reject the entire order if any item quantity exceeds 10; do not create successful reservations for other items.
+- [x] Reject the entire order if any item quantity exceeds 10; do not create successful reservations for other items.
 - [ ] Record reservations for all items of an accepted order in a transaction.
 - [ ] Publish `OrderFulfilled` after reservations succeed.
 - [ ] Publish `OrderRejected` with a reason when the demo rule rejects the order.

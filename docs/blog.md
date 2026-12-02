@@ -1,6 +1,6 @@
 # Building an Event-Driven Order Demo with .NET and CAP
 
-> **Draft:** This article is being written alongside the implementation. The local infrastructure is available, but the order and inventory services described below are still being built. Implementation details and walkthroughs will be added as they are verified.
+> **Draft:** This article is being written alongside the implementation. The basic flow and a duplicate fulfilled-event delivery have been exercised locally; additional failure-path and concurrency verification remain.
 
 An order API needs to save an order and tell an inventory service about it. That sounds like two simple operations, until the database write succeeds and the message fails to publish. The order exists, but inventory never hears about it.
 
@@ -19,7 +19,7 @@ To keep inventory logic deliberately simple, we will use a demo rule instead of 
 
 The API will accept quantities from 1 to 100. That distinction is intentional: an order with quantity 11 is a valid request, but the inventory service will reject it asynchronously. The order starts as `Created` and eventually becomes `Fulfilled` or `Rejected`.
 
-The planned flow is:
+The flow is:
 
 ```mermaid
 sequenceDiagram
@@ -78,28 +78,48 @@ The emulator uses SQL Server as an internal dependency, so you may notice emulat
 
 ### A note on CAP subscriptions
 
-For this emulator setup, the Compose configuration pre-creates the CAP topic and subscriptions. CAP consumer groups use the default `v1` version suffix, so the configured subscription names include `.v1`. The planned CAP configuration will use matching group names and disable auto-provisioning for the emulator. See the [infrastructure guide](../deploy/README.md#cap-and-emulator-compatibility) for the details.
+For this emulator setup, the Compose configuration pre-creates the CAP topic and subscriptions. CAP consumer groups use the default `v1` version suffix, so the configured subscription names include `.v1`. Both services use matching group names and disable auto-provisioning for the emulator. See the [infrastructure guide](../deploy/README.md#cap-and-emulator-compatibility) for the details.
 
 ## EF Core and DbUp
 
-EF Core will map the application models and handle database access. DbUp will run the SQL scripts that create and change the schema. Keeping these responsibilities separate lets the article show the SQL explicitly while still using EF Core in the services.
+EF Core maps the application models and handles database access. DbUp runs the SQL scripts that create and change the schema. Keeping these responsibilities separate lets the article show the SQL explicitly while still using EF Core in the services.
 
 The DbUp runner applies three embedded scripts in order: one creates the service schemas, one creates the order tables, and one creates the reservation tables. It records completed scripts in `dbo.SchemaVersions` and runs each script in its own transaction. No stock seed data is needed.
 
-The order and reservation tables use `datetimeoffset` for timestamps. Reservations use an order ID and SKU as a composite key; each service also has a processed-event table. These tables provide places to record duplicate handling, but they do not implement it on their own. The inventory consumer must record processing and its outcome atomically, including for rejected orders that produce no reservations. EF Core mappings and consumers are still to be implemented.
+The order and reservation tables use `datetimeoffset` for timestamps. Reservations use an order ID and SKU as a composite key; each service also has a processed-event table. The inventory consumer records the event ID, any reservations, and the outgoing result in a single transaction, including for rejected orders that produce no reservations. The orders consumer applies a result only while the order is `Created`, so a later result cannot overwrite a terminal status. Replaying a fulfilled event locally was consumed without creating another reservation or publishing another outcome; further concurrency and failure scenarios remain to be verified.
 
 DbUp skips scripts already recorded in its journal. The initial scripts were revised during development, so a database created using the earlier stock-based scripts needs an explicit upgrade or a new database; rerunning the revised scripts will not change it. See the [migration guide](../deploy/README.md#database-migrations).
 
 ## From order to reservation
 
-The next sections will follow the actual code as it is implemented:
+The API persists the order and publishes `OrderSubmitted` inside a CAP-enabled EF Core transaction. The inventory consumer then records either all reservations or a rejection, and publishes the result in another CAP-enabled transaction. Finally, the orders consumer updates the status.
 
-1. Create an order and write its `OrderSubmitted` event through the CAP outbox in the same transaction.
-2. Consume the event in the inventory service, reject the whole order when an item exceeds 10, or record all reservations together.
-3. Publish the outcome and update the order status.
-4. Handle duplicate deliveries without repeating business effects.
+The essential part of order creation is the transaction boundary:
 
-We will include runnable requests and the relevant code once the endpoints and consumers are available.
+```csharp
+await using var transaction = await db.Database.BeginTransactionAsync(
+    publisher, cancellationToken: cancellationToken);
+db.Orders.Add(order);
+await db.SaveChangesAsync(cancellationToken);
+await publisher.PublishAsync(
+    OrderEventNames.Submitted, message, cancellationToken: cancellationToken);
+await transaction.CommitAsync(cancellationToken);
+```
+
+In the actual endpoint, the event is constructed after saving the order so it includes the database-generated order ID. CAP persists its outgoing message alongside the order; broker delivery happens after the transaction commits. The inventory consumer uses the same pattern for its processed-event record, reservations, and outgoing outcome.
+
+With the services running as described in the [local guide](../deploy/README.md#run-the-services-on-the-host), try:
+
+```powershell
+$body = @{
+    customerId = 'customer-1'
+    lines = @(@{ sku = 'SKU-001'; quantity = 2 })
+} | ConvertTo-Json -Depth 4
+$order = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:5187/orders' -ContentType 'application/json' -Body $body
+Invoke-RestMethod -Uri "http://127.0.0.1:5187/orders/$($order.id)"
+```
+
+The first lookup may return `Created`; repeat it after the inventory service processes the event. Change the quantity to `11` for a new order to see `Rejected` and its reason. The demo has no client idempotency key, so each POST creates a new order.
 
 ## Boundaries of the demo
 

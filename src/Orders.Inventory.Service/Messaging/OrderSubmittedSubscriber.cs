@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using DotNetCore.CAP;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -21,8 +22,8 @@ public sealed class OrderSubmittedSubscriber(InventoryDbContext db, ICapPublishe
         ArgumentNullException.ThrowIfNull(message);
         if (message.EventId == Guid.Empty || message.OrderId == Guid.Empty || message.Items is null ||
             message.Items.Count is < 1 or > 50 ||
-            message.Items.Any(x => x is null || string.IsNullOrWhiteSpace(x.Sku) || x.Sku.Length > 128 ||
-                x.Sku != x.Sku.Trim() || x.Quantity is < 1 or > 100) ||
+            message.Items.Any(x => x is null || x.Sku is null ||
+                                   !Regex.IsMatch(x.Sku, OrderItem.SkuPattern) || x.Quantity is < 1 or > 100) ||
             message.Items.Select(x => x.Sku).Distinct(StringComparer.Ordinal).Count() != message.Items.Count)
         {
             throw new ArgumentException("The submitted order event is invalid.", nameof(message));

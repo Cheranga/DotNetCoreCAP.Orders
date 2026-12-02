@@ -1,4 +1,5 @@
 using FluentValidation;
+using Orders.Contracts.V1;
 
 namespace Orders.Api.Features.CreateOrder;
 
@@ -18,8 +19,7 @@ public sealed class CreateOrderValidator : AbstractValidator<CreateOrderRequest>
         RuleForEach(x => x.Lines).NotNull().ChildRules(line =>
         {
             line.RuleFor(x => x!.Sku).Cascade(CascadeMode.Stop).NotEmpty()
-                .Must(x => !string.IsNullOrWhiteSpace(x)).MaximumLength(128)
-                .Must(x => x == x!.Trim()).WithMessage("SKU must not have leading or trailing whitespace.");
+                .Matches(OrderItem.SkuPattern).WithMessage("SKU must be ITEM- followed by exactly six digits.");
             line.RuleFor(x => x!.Quantity).InclusiveBetween(1, 100);
         });
     }

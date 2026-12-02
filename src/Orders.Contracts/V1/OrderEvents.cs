@@ -16,7 +16,11 @@ public static class OrderEventNames
 /// <summary>One SKU and quantity in an order event.</summary>
 /// <param name="Sku">The SKU.</param>
 /// <param name="Quantity">The requested quantity.</param>
-public sealed record OrderItem(string Sku, int Quantity);
+public sealed record OrderItem(string Sku, int Quantity)
+{
+    /// <summary>The required format for SKU strings.</summary>
+    public const string SkuPattern = @"\AITEM-[0-9]{6}\z";
+}
 
 /// <summary>Requests inventory processing for an order.</summary>
 /// <param name="EventId">The stable event identifier.</param>

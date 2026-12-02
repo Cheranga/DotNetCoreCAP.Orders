@@ -86,13 +86,15 @@ EF Core maps the application models and handles database access. DbUp runs the S
 
 The DbUp runner applies three embedded scripts in order: one creates the service schemas, one creates the order tables, and one creates the reservation tables. It records completed scripts in `dbo.SchemaVersions` and runs each script in its own transaction. No stock seed data is needed.
 
-The order and reservation tables use `datetimeoffset` for timestamps. Reservations use an order ID and SKU as a composite key; each service also has a processed-event table. The inventory consumer records the event ID, any reservations, and the outgoing result in a single transaction, including for rejected orders that produce no reservations. The orders consumer applies a result only while the order is `Created`, so a later result cannot overwrite a terminal status. Replaying a fulfilled event locally was consumed without creating another reservation or publishing another outcome; further concurrency and failure scenarios remain to be verified.
+Each service uses its own EF Core context and entity type configurations, while DbUp manages the schema. The order and reservation tables use `datetimeoffset` for timestamps. Reservations use an order ID and SKU as a composite key; each service also has a processed-event table. The inventory consumer records the event ID, any reservations, and the outgoing result in a single transaction, including for rejected orders that produce no reservations. The orders consumer applies a result only while the order is `Created`, so a later result cannot overwrite a terminal status. Replaying a fulfilled event locally was consumed without creating another reservation or publishing another outcome; further concurrency and failure scenarios remain to be verified.
 
-DbUp skips scripts already recorded in its journal. The initial scripts were revised during development, so a database created using the earlier stock-based scripts needs an explicit upgrade or a new database; rerunning the revised scripts will not change it. See the [migration guide](../deploy/README.md#database-migrations).
+DbUp skips scripts already recorded in its journal. After applying a script, add a new numbered script for subsequent schema changes. See the [migration guide](../deploy/README.md#database-migrations).
+
+For this demo, a SKU is a string in the format `ITEM-XXXXXX`, where each `X` is a digit. The API rejects duplicate SKUs, and the inventory consumer validates the same format.
 
 ## From order to reservation
 
-The API persists the order and publishes `OrderSubmitted` inside a CAP-enabled EF Core transaction. The inventory consumer then records either all reservations or a rejection, and publishes the result in another CAP-enabled transaction. Finally, the orders consumer updates the status.
+The API groups its create and lookup handlers into separate `CreateOrder` and `GetOrder` features, sharing the order response contract. The create feature persists the order and publishes `OrderSubmitted` inside a CAP-enabled EF Core transaction. The inventory consumer then records either all reservations or a rejection, and publishes the result in another CAP-enabled transaction. Finally, the orders consumer updates the status.
 
 The essential part of order creation is the transaction boundary:
 
@@ -106,14 +108,14 @@ await publisher.PublishAsync(
 await transaction.CommitAsync(cancellationToken);
 ```
 
-In the actual endpoint, the event is constructed after saving the order so it includes the database-generated order ID. CAP persists its outgoing message alongside the order; broker delivery happens after the transaction commits. The inventory consumer uses the same pattern for its processed-event record, reservations, and outgoing outcome.
+The SQL Server EF Core provider generates a sequential GUID for the order on the client; the application supplies the status and UTC timestamps. The event is constructed after saving the order and includes that ID. CAP persists its outgoing message alongside the order; broker delivery happens after the transaction commits. The inventory consumer uses the same pattern for its processed-event record, reservations, and outgoing outcome.
 
 With the services running as described in the [local guide](../deploy/README.md#run-the-services-on-the-host), try:
 
 ```powershell
 $body = @{
     customerId = 'customer-1'
-    lines = @(@{ sku = 'SKU-001'; quantity = 2 })
+    lines = @(@{ sku = 'ITEM-000001'; quantity = 2 })
 } | ConvertTo-Json -Depth 4
 $order = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:5187/orders' -ContentType 'application/json' -Body $body
 Invoke-RestMethod -Uri "http://127.0.0.1:5187/orders/$($order.id)"

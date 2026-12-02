@@ -74,9 +74,11 @@ DbUp applies embedded scripts in numeric order, one transaction per script, and 
 
 No inventory seed data is required: the demo uses a quantity-based reservation rule rather than stock levels.
 
-Rerunning migrations skips journaled scripts and does not reset existing records. The initial scripts were revised during development; if the earlier stock-based scripts were already applied to a database, DbUp will not rerun them and that database will not match this schema. Use a new database for this draft or create an explicit upgrade migration; do not delete existing data without reviewing it. For subsequent changes, add a new numbered script rather than editing an applied script. SKU and event ID comparisons use a case-sensitive binary collation; the schema reserves up to 128 characters for SKUs and event IDs and 256 for customer IDs. The API and event handlers must validate and normalize inputs consistently with these limits and comparisons.
+Rerunning migrations skips journaled scripts and does not reset existing records. For subsequent changes after applying the scripts, add a new numbered script rather than editing an applied script.
 
-The existing tables retain primary keys, foreign keys, and uniqueness constraints but omit SQL check constraints. Application validation and processing must enforce business rules; the database alone does not enforce them.
+SKUs use the format `ITEM-XXXXXX`, where each `X` is an ASCII digit. Duplicate SKUs in an order are rejected.
+
+The tables retain primary and foreign keys but omit SQL check and default constraints. EF Core generates sequential order GUIDs on the client, and the services supply status and UTC timestamps. Application validation and processing must enforce business rules; the database alone does not enforce them.
 
 The scripts use `datetimeoffset` for timestamps and a string order status. EF Core maps the `OrderStatus` enum to that stored string.
 

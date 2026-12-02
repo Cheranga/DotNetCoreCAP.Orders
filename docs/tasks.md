@@ -57,8 +57,8 @@ The scope has changed to EF Core with DbUp and a reservation-based demo. Automat
 
 - [ ] **T021** Implement `POST /orders` and `GET /orders/{orderId}` as focused Minimal API slices with request and
   response contracts.
-- [ ] **T022** Implement FluentValidation rules for customer ID, required order lines, maximum 50 lines, non-empty SKU,
-  and quantity from 1 through 100.
+- [ ] **T022** Implement FluentValidation rules for customer ID, required order lines, maximum 50 lines, SKU format
+  `ITEM-XXXXXX` with six ASCII digits, and quantity from 1 through 100.
 - [x] **T023** Implement repeated-SKU rejection in the create-request validator.
 - **T024** Removed from scope: client-provided idempotency keys are not required.
 - [x] **T025** Persist a new order and its lines using EF Core.

@@ -24,6 +24,7 @@ The implementation will demonstrate reliable event-driven communication with CAP
   - Maximum 50 distinct SKU lines
   - Between 1 and 100 units per line
 - Duplicate SKU lines in a create request are rejected as validation errors.
+- SKUs are strings in the format `ITEM-XXXXXX`, where each `X` is an ASCII digit.
 - Quantities from 1 through 100 are valid API input; the inventory service applies the separate quantity-above-10 rejection rule.
 - SQL Server runs in Docker or Podman.
 - Azure Service Bus runs through the Azure Service Bus emulator container for local development.
@@ -116,7 +117,7 @@ Add only the supporting projects needed by the implementation:
   - Customer ID is present
   - At least one order line exists
   - No more than 50 order lines exist
-  - SKU is present
+  - SKU matches `ITEM-XXXXXX` with six ASCII digits
   - Quantity is between 1 and 100
   - No SKU appears more than once
 - [x] Return `201 Created` with `Location: /orders/{orderId}` for a new order.

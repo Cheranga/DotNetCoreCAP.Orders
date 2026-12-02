@@ -61,6 +61,7 @@ Preference is to use Podman for containerization.
 * An order contains a customer ID and one or more SKU/quantity lines.
 * An order may contain at most 50 lines, with a quantity from 1 through 100 per line.
 * Repeated SKU lines within one request are rejected as a validation error.
+* SKUs are strings in the format `ITEM-XXXXXX`, where each `X` is an ASCII digit.
 * Orders begin in `Created` and end in `Fulfilled` or `Rejected`.
 * The inventory service records reservations rather than maintaining stock levels.
 * To demonstrate asynchronous rejection, reject the entire order if any item quantity exceeds 10. Create no successful reservation records for other items in a rejected order.

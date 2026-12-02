@@ -18,3 +18,10 @@ public sealed record OrderResponse(Guid Id, string CustomerId, OrderStatus Statu
 /// <param name="Sku">The SKU.</param>
 /// <param name="Quantity">The requested quantity.</param>
 public sealed record OrderLineResponse(string Sku, int Quantity);
+
+internal static class OrderResponseMapper
+{
+    internal static OrderResponse ToResponse(Order order) => new(order.Id, order.CustomerId, order.Status,
+        order.CreatedAtUtc, order.CompletedAtUtc, order.RejectionReason,
+        order.Lines.Select(x => new OrderLineResponse(x.Sku, x.Quantity)).ToArray());
+}

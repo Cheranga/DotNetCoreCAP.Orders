@@ -2,6 +2,8 @@
 
 *A small .NET demo of transactional messaging with DotNetCore.CAP, SQL Server, and Azure Service Bus.*
 
+> **Work in progress:** The basic flow and one fulfilled-event replay were exercised before the databases were separated. End-to-end behavior with separate databases, rollback, and concurrency still need verification.
+
 Imagine an API saves an order successfully, then crashes before publishing the message that tells inventory to process it. The customer has an order. Inventory has no idea.
 
 That gap between a database write and a message publish is the problem this demo explores. We’ll follow an order through two .NET services, see where CAP’s outbox fits, and run the supporting infrastructure locally.
@@ -86,7 +88,7 @@ The Inventory service validates the event again at its boundary. It records the 
 - If any quantity exceeds 10, publish `OrderRejected`; create no reservations.
 - Otherwise, record all reservations and publish `OrderFulfilled`.
 
-The processed-event record, reservation writes, and outgoing outcome are handled together in a CAP-enabled transaction. A repeated event ID is recognized, preventing a second set of reservations or another outcome from being produced. One fulfilled-event replay was exercised locally; rejected-event replay, concurrency, and further failure cases remain to be verified.
+The processed-event record, reservation writes, and outgoing outcome are handled together in a CAP-enabled transaction. The event ID is a primary key: if inserting it fails because it already exists, the handler rolls back and checks the processed-event table before acknowledging the duplicate. One fulfilled-event replay was exercised before the database split; rejected-event replay, concurrency, and further failure cases remain to be verified.
 
 Finally, the Orders API handles the outcome. It updates an order only when the current status is `Created`, so a later result cannot replace a terminal status.
 
@@ -95,27 +97,51 @@ sequenceDiagram
     participant Client
     participant API as Orders API
     participant ODB as Orders DB
-    participant Bus as CAP / Service Bus
+    participant Bus as Service Bus
     participant Inventory
     participant IDB as Inventory DB
 
     Client->>API: POST /orders
-    API->>ODB: Save Created order + outbox event
+    API->>ODB: Save Created order and outbox event
+    API->>ODB: Commit transaction
     API-->>Client: 201 Created
+    ODB-->>Bus: CAP delivers OrderSubmitted after commit
     Bus->>Inventory: OrderSubmitted
+    Inventory->>IDB: Begin transaction
     Inventory->>IDB: Record event ID
     alt Any item quantity > 10
-        Inventory->>IDB: Commit processed event (no reservations)
-        Inventory->>Bus: OrderRejected + reason
+        Inventory->>IDB: Store OrderRejected in outbox
     else Every quantity <= 10
-        Inventory->>IDB: Save all reservations + processed event
-        Inventory->>Bus: OrderFulfilled
+        Inventory->>IDB: Save reservations and OrderFulfilled in outbox
     end
+    Inventory->>IDB: Commit transaction
+    IDB-->>Bus: CAP delivers outcome after commit
     Bus->>API: Inventory outcome
     API->>ODB: Update only if status is Created
     Client->>API: GET /orders/{orderId}
     API-->>Client: Current order status
 ```
+
+### A closer look at the API transaction
+
+The create and lookup routes are separate Minimal API features. The create validator requires a customer ID, 1–50 distinct lines, SKUs in the format `ITEM-` followed by six ASCII digits, and quantities from 1 to 100. Invalid input returns a validation problem; lookup returns `404` for an unknown order.
+
+The essential part of the create handler is:
+
+```csharp
+await using var transaction = await db.Database.BeginTransactionAsync(
+    publisher, cancellationToken: cancellationToken);
+db.Orders.Add(order);
+await db.SaveChangesAsync(cancellationToken);
+var message = new OrderSubmitted(Guid.NewGuid(), order.Id,
+    order.Lines.Select(x => new OrderItem(x.Sku, x.Quantity)).ToArray());
+await publisher.PublishAsync(OrderEventNames.Submitted, message, cancellationToken: cancellationToken);
+await transaction.CommitAsync(cancellationToken);
+```
+
+The SQL Server EF Core provider generates the order's sequential GUID on the client. The event is constructed after saving, and its own event ID is distinct from the order ID. The explicit commit makes the order and CAP's outgoing message durable together. The endpoint returns `201 Created` with a location for the order; that response is not a guarantee that inventory has finished.
+
+The shared contracts use versioned event names: `orders.submitted.v1`, `orders.fulfilled.v1`, and `orders.rejected.v1`. The `.v1` suffix in these event names is separate from the `.v1` suffix CAP adds to its consumer-group subscription names.
 
 ## Keeping schema changes separate from application code
 
@@ -125,6 +151,8 @@ EF Core is used for application reads and writes, not for schema migrations. DbU
 - `Inventory.Migrations` creates the `inventory` schema, reservations, and processed-event table in `Inventory`.
 
 Each database has its own `dbo.SchemaVersions` journal. DbUp records the scripts it has applied and skips them on a rerun. Each script runs in its own transaction.
+
+The console entry points load their connection settings from environment configuration and pass the values to `Migrations.Common`, which contains the shared DbUp runner. Compose supplies the connection string without a password and a separate `Migrations__SqlPassword`; the runner uses `SqlConnectionStringBuilder` to combine them. The application services do not execute DbUp themselves.
 
 The tables retain primary and foreign keys for identity and relationships. They intentionally omit check and default constraints for this demo; the services supply status and timestamps, while application validation and processing enforce business rules.
 
@@ -143,7 +171,14 @@ The Compose file starts SQL Server, the two migration containers, and the Servic
 podman compose --env-file deploy\.env -f deploy\compose.yaml up -d
 ```
 
-Use `docker compose` if that is your local container engine. SQL Server’s health check gates both migration services; they each apply their scripts and exit. The emulator starts separately and checks its SQL dependency. Because this command is detached, check that both migration containers exited successfully before starting the applications. See the [local infrastructure guide](../deploy/README.md) for logs, ports, and troubleshooting.
+Use `docker compose` if that is your local container engine. SQL Server’s health check gates both migration services; they each apply their scripts and exit. The emulator starts separately and checks its SQL dependency. Because this command is detached, inspect both migration containers before starting the applications:
+
+```powershell
+podman compose --env-file deploy\.env -f deploy\compose.yaml ps -a
+podman compose --env-file deploy\.env -f deploy\compose.yaml logs orders-migrations inventory-migrations
+```
+
+Both migration containers should exit with code `0`. Check emulator readiness at `http://localhost:5300/health`. See the [local infrastructure guide](../deploy/README.md) for ports and further setup details.
 
 For the emulator setup, Compose pre-creates the CAP topic and subscriptions. CAP consumer groups use the default `v1` suffix, so the subscription names end in `.v1`. The services use matching group names and `AutoProvision = false`; see the infrastructure guide for why this is needed with the emulator.
 
@@ -157,7 +192,7 @@ $env:ConnectionStrings__AzureServiceBus = 'Endpoint=sb://localhost;SharedAccessK
 dotnet run --project src\Orders.Api\Orders.Api.csproj --no-launch-profile --urls http://127.0.0.1:5187
 ```
 
-For the Inventory service, set local development user secrets once:
+For the Inventory service, set local development user secrets once. Use the same SQL password and port as above:
 
 ```powershell
 dotnet user-secrets set --project src\Orders.Inventory.Service\Orders.Inventory.Service.csproj "ConnectionStrings:InventoryDb" "Server=127.0.0.1,1433;Database=Inventory;User Id=sa;Password=<local-password>;Encrypt=True;TrustServerCertificate=True"
@@ -171,7 +206,7 @@ $env:DOTNET_ENVIRONMENT = 'Development'
 dotnet run --project src\Orders.Inventory.Service\Orders.Inventory.Service.csproj
 ```
 
-User Secrets are for local development and are not encrypted. Environment variables override configuration and can be used instead. Do not commit credentials.
+User Secrets are stored outside the project but are not encrypted; use them only for local development and do not commit credentials. The current Inventory host explicitly adds its user-secrets provider after environment variables, so a secret for the same key takes precedence. It also explicitly loads user secrets outside Development; this is a demo configuration, not a production secrets strategy.
 
 ### Place an order
 
@@ -191,11 +226,11 @@ $order = Invoke-RestMethod -Method Post `
 Invoke-RestMethod -Uri "http://127.0.0.1:5187/orders/$($order.id)"
 ```
 
-The order may initially be `Created`; repeat the lookup after inventory processes it. Submit a new order with quantity `11` to see the asynchronous rejection and its reason. The demo has no client submission idempotency key, so repeating the POST creates another order.
+The order may initially be `Created`; repeat the lookup after inventory processes it. Submit a new order with quantity `11` to see the asynchronous rejection and its reason. The demo has no client submission idempotency key, so repeating the POST creates another order. Consumer idempotency addresses a different problem: redelivery of the *same event*, rather than a client submitting a second order.
 
 ## What this demo deliberately leaves out
 
-This is a local learning project, not a production design. The quantity rule does not model real stock or concurrent allocation. The API is anonymous, client-request idempotency is out of scope, and the Azure Service Bus emulator is for development and testing rather than durable production messaging. Automated tests have been deferred; failure-path and concurrency verification remain.
+This is a local learning project, not a production design. The quantity rule does not model real stock or concurrent allocation. The API is anonymous, client-request idempotency is out of scope, and the Azure Service Bus emulator is for development and testing rather than durable production messaging. Automated tests have been deferred; separate-database end-to-end verification, rollback, failure-path, and concurrency checks remain.
 
 Those limitations are useful discussion points, too. A production system would need to revisit authentication, real inventory concurrency, deployment, observability, retry and dead-letter policy, and automated testing.
 

@@ -118,7 +118,7 @@ $env:DOTNET_ENVIRONMENT = 'Development'
 dotnet run --project src\Orders.Inventory.Service\Orders.Inventory.Service.csproj
 ```
 
-`Host.CreateApplicationBuilder` loads user secrets only in Development. Environment variables override user secrets and can be used instead; in other environments, supply the two `ConnectionStrings__InventoryDb` and `ConnectionStrings__AzureServiceBus` variables. User secrets are stored outside the project but are not encrypted; use them only for local development.
+The inventory host explicitly adds its user-secrets provider after environment variables, so secrets take precedence when both provide the same key. It also explicitly loads user secrets outside Development. User secrets are stored outside the project but are not encrypted; use them only for local development. Without matching user-secret entries, the service can use `ConnectionStrings__InventoryDb` and `ConnectionStrings__AzureServiceBus` environment variables instead.
 
 In another configured session, start the API:
 

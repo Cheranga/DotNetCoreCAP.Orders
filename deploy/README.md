@@ -19,8 +19,8 @@ Compose exposes these configurable host ports:
 
 When running a .NET service directly on the host, configure:
 
-- `ConnectionStrings__Orders` and `ConnectionStrings__Inventory` with the local SQL Server connection string (`Server=127.0.0.1,<SQLSERVER_HOST_PORT>`).
-- `AzureServiceBus__ConnectionString` with `Endpoint=sb://localhost;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;`.
+- `ConnectionStrings__OrdersDb` for the API and `ConnectionStrings__InventoryDb` for the inventory service, using the local SQL Server connection string (`Server=127.0.0.1,<SQLSERVER_HOST_PORT>`).
+- `ConnectionStrings__AzureServiceBus` for each service, using the local emulator connection string.
 
 When application containers are attached to this Compose network, use `sqlserver` as the SQL Server host and `servicebus-emulator` as the Service Bus endpoint host. The emulator's static key is for local development only.
 
@@ -72,7 +72,7 @@ $env:ConnectionStrings__Orders = 'Server=127.0.0.1,1433;Database=Orders;User Id=
 dotnet run --project src\Orders.Migrations\Orders.Migrations.csproj
 ```
 
-The runner rejects missing connection strings and SQL Server system databases, and exits nonzero on failure. Do not commit credentials. Configure `ConnectionStrings__Orders` and `ConnectionStrings__Inventory` to point to this same `Orders` database; they use separate schemas.
+The runner rejects missing connection strings and SQL Server system databases, and exits nonzero on failure. Do not commit credentials. Configure the API's `ConnectionStrings__OrdersDb` and the inventory service's `ConnectionStrings__InventoryDb` to point to this same `Orders` database; they use separate schemas.
 
 DbUp applies embedded scripts in numeric order, one transaction per script, and records completed scripts in `dbo.SchemaVersions`:
 
@@ -92,19 +92,28 @@ The scripts use `datetimeoffset` for timestamps and a string order status. EF Co
 
 ## Run the services on the host
 
-After migrations complete, configure both connection strings and the emulator connection in **each** PowerShell session that starts a service. Replace the password and port with your local values:
+After migrations complete, configure the API in its PowerShell session. Replace the password and port with your local values:
 
 ```powershell
-$env:ConnectionStrings__Orders = 'Server=127.0.0.1,1433;Database=Orders;User Id=sa;Password=<local-password>;Encrypt=True;TrustServerCertificate=True'
-$env:ConnectionStrings__Inventory = $env:ConnectionStrings__Orders
-$env:AzureServiceBus__ConnectionString = 'Endpoint=sb://localhost;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;'
+$env:ConnectionStrings__OrdersDb = 'Server=127.0.0.1,1433;Database=Orders;User Id=sa;Password=<local-password>;Encrypt=True;TrustServerCertificate=True'
+$env:ConnectionStrings__AzureServiceBus = 'Endpoint=sb://localhost;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;'
 ```
 
-In one session, start the inventory consumer:
+For the inventory service, configure development user secrets. Replace the SQL password and port with your local values:
 
 ```powershell
+dotnet user-secrets set --project src\Orders.Inventory.Service\Orders.Inventory.Service.csproj "ConnectionStrings:InventoryDb" "Server=127.0.0.1,1433;Database=Orders;User Id=sa;Password=<local-password>;Encrypt=True;TrustServerCertificate=True"
+dotnet user-secrets set --project src\Orders.Inventory.Service\Orders.Inventory.Service.csproj "ConnectionStrings:AzureServiceBus" "Endpoint=sb://localhost;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;"
+```
+
+In a separate session, select the Development environment and start the inventory consumer:
+
+```powershell
+$env:DOTNET_ENVIRONMENT = 'Development'
 dotnet run --project src\Orders.Inventory.Service\Orders.Inventory.Service.csproj
 ```
+
+`Host.CreateApplicationBuilder` loads user secrets only in Development. Environment variables override user secrets and can be used instead; in other environments, supply the two `ConnectionStrings__InventoryDb` and `ConnectionStrings__AzureServiceBus` variables. User secrets are stored outside the project but are not encrypted; use them only for local development.
 
 In another configured session, start the API:
 

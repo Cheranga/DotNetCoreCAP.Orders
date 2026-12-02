@@ -7,10 +7,10 @@ using Orders.Api.Messaging;
 using Orders.Api.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
-var connectionString = builder.Configuration.GetConnectionString("Orders")
-    ?? throw new InvalidOperationException("ConnectionStrings:Orders is required.");
-var broker = builder.Configuration["AzureServiceBus:ConnectionString"]
-    ?? throw new InvalidOperationException("AzureServiceBus:ConnectionString is required.");
+var connectionString = builder.Configuration.GetConnectionString("OrdersDb")
+    ?? throw new InvalidOperationException("ConnectionStrings:OrdersDb is required.");
+var broker = builder.Configuration.GetConnectionString("AzureServiceBus")
+    ?? throw new InvalidOperationException("ConnectionStrings:AzureServiceBusis required.");
 
 builder.Services.AddDbContext<OrdersDbContext>(options => options.UseSqlServer(connectionString));
 builder.Services.AddScoped<IValidator<CreateOrderRequest>, CreateOrderValidator>();

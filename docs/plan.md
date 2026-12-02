@@ -90,7 +90,7 @@ Add only the supporting projects needed by the implementation:
 - [x] Align order models and tables with the simplified demo; retain GUID identifiers and `DateTimeOffset` timestamps.
 - [x] Replace stock-based inventory models and tables with reservation records.
 - [x] Preserve the uniqueness needed to prevent duplicate CAP delivery effects; replay of a fulfilled event was exercised against the emulator.
-- [ ] Ensure the separate DbUp runner completes before application services start; automatic startup ordering is planned under T049.
+- [ ] Ensure the separate DbUp runner completes before application services start. Compose waits for SQL Server health before running migrations; automatic application startup ordering is planned under T049.
 - [x] Align DbUp SQL scripts with EF Core mappings, including timestamp storage and an explicit enum mapping; do not use EF migrations.
 - [x] Verify the revised scripts apply and rerun safely against a temporary database.
 - [ ] Use a separate EF Core `DbContext` for each service, sharing CAP transactions when publishing messages. Implemented; rollback behavior remains to be verified.
@@ -111,10 +111,10 @@ Add only the supporting projects needed by the implementation:
 
 ## 4. Implement Order Management API
 
-- [ ] Implement vertical slices for create order and get order status.
+- [ ] Implement vertical slices for create order and get order status. Implemented; final HTTP contract verification remains.
 - [ ] Use immutable request and response records.
 - [x] Add `CreateOrderValidator` using FluentValidation.
-- [ ] Validate:
+- [ ] Validate the following request rules. Implemented; final HTTP boundary verification remains:
   - Customer ID is present
   - At least one order line exists
   - No more than 50 order lines exist
@@ -123,8 +123,8 @@ Add only the supporting projects needed by the implementation:
   - No SKU appears more than once
 - [x] Return `201 Created` with `Location: /orders/{orderId}` for a new order.
 - [ ] Publish `OrderSubmitted` through the CAP outbox in the same database transaction as order creation.
-- [ ] Return `200 OK` for existing order lookups.
-- [ ] Return `404 Not Found` for unknown order IDs.
+- [ ] Return `200 OK` for existing order lookups. Implemented and previously exercised; final verification remains.
+- [ ] Return `404 Not Found` for unknown order IDs. Implemented and previously exercised; final verification remains.
 - [ ] Use typed results and ProblemDetails for application-controlled errors.
 - [ ] Keep the endpoints anonymous.
 - [ ] Add OpenAPI metadata for request, response, headers, and status codes.
@@ -132,13 +132,13 @@ Add only the supporting projects needed by the implementation:
 ## 5. Implement Inventory Processing
 
 - [x] Implement a CAP consumer for `OrderSubmitted`.
-- [x] Ensure duplicate event deliveries cannot create duplicate reservations or repeat business effects; replay of a fulfilled event was exercised against the emulator.
+- [x] Implement transactional processed-event handling for duplicate delivery; replay of one fulfilled event was exercised against the emulator.
 - [ ] Validate that the event's order ID and lines are well formed.
 - [x] Reject the entire order if any item quantity exceeds 10; do not create successful reservations for other items.
 - [ ] Record reservations for all items of an accepted order in a transaction.
 - [ ] Publish `OrderFulfilled` after reservations succeed.
 - [ ] Publish `OrderRejected` with a reason when the demo rule rejects the order.
-- [ ] Ensure repeated event delivery does not duplicate reservations or status changes.
+- [ ] Verify repeated event delivery does not duplicate reservations or status changes, including rejected-event replay, concurrent redelivery, and failure paths.
 - [ ] Define the outbox publication boundary for inventory and status events.
 
 ## 6. Implement Status Synchronization
@@ -158,11 +158,11 @@ status updates, and repeated event delivery without duplicate business effects.
 ## 8. Local Operations
 
 - [ ] Provide one command for migrations and database startup.
-- [ ] Provide one command or Compose profile for the complete local stack.
+- [ ] Containerize both application services and provide Compose commands or configuration for the complete local stack, with migrations completing before applications start.
 - [ ] Document emulator configuration and required local ports.
 - [ ] Document SQL Server credentials using development-only values.
 - [ ] Document container startup, logs, and shutdown.
-- [ ] Verify the same behavior through Docker and Podman where available.
+- [ ] Verify the complete local workflow through Podman or Docker Compose.
 
 ## 9. Blog Article
 

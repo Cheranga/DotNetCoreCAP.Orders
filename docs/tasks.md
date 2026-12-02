@@ -1,7 +1,7 @@
 # Order Management System Tasks
 
-Track work by task ID. Mark a task complete only after its stated outcome is implemented and verified. Tasks are ordered
-by dependency; complete earlier infrastructure and contract decisions before dependent implementation tasks.
+Track work by task ID. Mark a task complete only after its stated outcome is implemented and verified. Task sections
+roughly follow implementation dependencies, but incomplete verification does not prevent independent work from proceeding.
 
 The scope has changed to EF Core with DbUp and a reservation-based demo. Automated testing is deferred. Basic order and inventory flows and a duplicate fulfilled-event delivery have been exercised with the local emulator; further failure-path and concurrency verification remain.
 
@@ -26,11 +26,13 @@ The scope has changed to EF Core with DbUp and a reservation-based demo. Automat
 - [x] **T009** Configure the `Orders.Migrations` DbUp runner and migration journal.
 - [x] **T009A** Provide a Compose migration container that waits for SQL Server's health check, runs once, and exits.
 - [x] **T010** Align order and order-line tables with EF Core models, retaining only data needed for the revised demo.
-- [x] **T011** Implement consumer idempotency for the reservation-based inventory model and tables. Replaying a fulfilled event was consumed successfully without repeating reservations or publishing another outcome.
+- [x] **T011** Implement the reservation-based inventory consumer's processed-event record and transactional duplicate
+  handling. Replaying one fulfilled event did not repeat reservations or publish another outcome; broader duplicate and
+  concurrency verification remains under T033 and T047.
 - [x] **T012** Align DbUp scripts with the reservation-based design; stock seeding is no longer required.
-- [ ] **T013** Run the migration entry point before applications start and document its execution order. The manual
-  prerequisite is documented and the runner is verified; automatic application startup ordering remains for T049 when
-  both service hosts exist.
+- [ ] **T013** Ensure migrations complete before applications start and document execution order. Compose starts the
+  migration container after SQL Server is healthy, and the host-run prerequisite is documented; automatic application
+  startup ordering remains for T049.
 - [x] **T014** Verify the DbUp runner applies scripts and can be rerun safely. Verified against a temporary SQL Server
   database; the dedicated migration test has been removed and automated testing is deferred.
 - [x] **T014A** Align the order and reservation models with the revised scope, retaining an order status enum and
@@ -57,9 +59,10 @@ The scope has changed to EF Core with DbUp and a reservation-based demo. Automat
 ## 4. Order Management API
 
 - [ ] **T021** Implement `POST /orders` and `GET /orders/{orderId}` as focused Minimal API slices with request and
-  response contracts.
+  response contracts. Implemented; final HTTP contract verification remains.
 - [ ] **T022** Implement FluentValidation rules for customer ID, required order lines, maximum 50 lines, SKU format
-  `ITEM-XXXXXX` with six ASCII digits, and quantity from 1 through 100.
+  `ITEM-XXXXXX` with six ASCII digits, and quantity from 1 through 100. Implemented; final HTTP boundary verification
+  remains.
 - [x] **T023** Implement repeated-SKU rejection in the create-request validator.
 - **T024** Removed from scope: client-provided idempotency keys are not required.
 - [x] **T025** Persist a new order and its lines using EF Core.
@@ -67,6 +70,7 @@ The scope has changed to EF Core with DbUp and a reservation-based demo. Automat
 - **T027** Removed from scope: idempotent client retries and `409` conflicts are not required.
 - [x] **T028** Return `201 Created` with a usable `Location` for new orders.
 - [ ] **T029** Implement order status lookup with `200 OK` for known IDs and `404 Not Found` for unknown IDs.
+  Implemented and previously exercised; final verification against the current implementation remains.
 - [ ] **T030** Use typed results and ProblemDetails-compatible validation and application errors; keep both endpoints
   anonymous.
 - [ ] **T031** Add accurate OpenAPI metadata for request fields, response schemas, and status codes.
@@ -75,7 +79,7 @@ The scope has changed to EF Core with DbUp and a reservation-based demo. Automat
 
 - [x] **T032** Implement an Inventory Processing CAP consumer for `OrderSubmitted`.
 - [ ] **T033** Validate event contents and ensure redelivery cannot create duplicate reservations or repeat business
-  effects.
+  effects. Implemented; rejected-event replay, concurrent redelivery, and failure-path verification remain.
 - [x] **T034** Apply the demo rule to the entire order before creating reservations: reject if any quantity exceeds 10.
 - [ ] **T035** Fulfill an order when every quantity is at most 10; record all reservations in one transaction.
 - [x] **T036** Reject the whole order when any quantity exceeds 10; do not create successful reservations for other
@@ -97,18 +101,19 @@ retained for tracking and are not current implementation commitments.
 
 ## 7. Local Run Experience
 
-- [ ] **T049** Add Compose profiles or commands to start infrastructure, run migrations, and launch each application
-  independently or together.
+- [ ] **T049** Containerize the order API and inventory service and add Compose commands or configuration to start
+  infrastructure, run migrations, and launch each application independently or together, with migration completion
+  ordered before application startup.
 - [x] **T050** Add a SQL Server health check for the migration container's startup dependency. Application health checks remain out of scope.
 - [ ] **T051** Document required local ports, development-only credentials, configuration variables, startup, logs, and
   shutdown.
-- [ ] **T052** Verify the complete local workflow with Docker Compose and Podman Compose, including SQL Server and Azure
-  Service Bus emulator containers.
+- [ ] **T052** Verify the complete local workflow with Podman Compose or Docker Compose, including SQL Server, Azure
+  Service Bus emulator, migrations, and both application containers.
 
 ## 8. Blog and Final Verification
 
-The article draft is maintained in `docs/blog.md` alongside implementation; the tasks below remain open until their
-sections are complete and verified.
+The article draft is maintained in `docs/blog.md` alongside implementation. T053–T056 have draft content and remain open
+until the relevant sections are complete, verified, and publication-ready.
 
 - [ ] **T053** Write `docs/blog.md` introducing the scenario, architecture, and technology choices.
 - [ ] **T054** Document CAP event flow, outbox behavior, schemas, DbUp migrations, and inventory transaction semantics

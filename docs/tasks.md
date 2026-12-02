@@ -5,12 +5,12 @@ Track work by task ID. Mark a task complete only after its stated outcome is imp
 ## 1. Solution Foundation
 
 - [x] **T001** Add `src/Orders.Api`, `src/Orders.Inventory.Service`, and `tests/Orders.Tests` to the solution.
-- [ ] **T002** Add `src/Orders.Contracts` for shared versioned event contracts and `src/Orders.Migrations` for DbUp scripts; wire required project references.
-- [ ] **T003** Set and verify `net10.0` across every project, then select compatible stable package versions for CAP, SQL Server, DbUp, FluentValidation, and Testcontainers.
-- [ ] **T004** Define configuration keys and local service ports for SQL Server and the Azure Service Bus emulator; keep credentials out of tracked configuration.
-- [ ] **T005** Verify and configure the Azure Service Bus emulator to work with the selected CAP transport when run in Docker or Podman; document required container settings and any Testcontainers constraints.
-- [ ] **T006** Add container and Compose configuration for SQL Server and the Azure Service Bus emulator.
-- [ ] **T007** Add development-only environment configuration examples and ignore any local secret or override files.
+- [x] **T002** Add `src/Orders.Contracts` for shared versioned event contracts and `src/Orders.Migrations` for DbUp scripts; wire required project references.
+- [x] **T003** Set and verify `net10.0` across every project, then select compatible stable package versions for CAP, SQL Server, DbUp, FluentValidation, and Testcontainers.
+- [x] **T004** Define configuration keys and local service ports for SQL Server and the Azure Service Bus emulator; keep credentials out of tracked configuration.
+- [x] **T005** Configure the Azure Service Bus emulator for CAP with pre-created topic/subscriptions and `AutoProvision = false`; document container and Testcontainers constraints. Verified CAP publish/subscribe end to end using Podman Compose (Docker engine was unavailable).
+- [x] **T006** Add container and Compose configuration for SQL Server and the Azure Service Bus emulator.
+- [x] **T007** Add development-only environment configuration examples and ignore any local secret or override files.
 
 ## 2. Database and Migrations
 
@@ -71,7 +71,7 @@ Track work by task ID. Mark a task complete only after its stated outcome is imp
 ## 7. Local Run Experience
 
 - [ ] **T049** Add Compose profiles or commands to start infrastructure, run migrations, and launch each application independently or together.
-- [ ] **T050** Add health endpoints and configure container health/dependency checks needed for reliable local startup.
+- [ ] **T050** Add application health endpoints and verify reliable local startup without a SQL Server container health check.
 - [ ] **T051** Document required local ports, development-only credentials, configuration variables, startup, logs, health checks, and shutdown.
 - [ ] **T052** Verify the complete local workflow with Docker Compose and Podman Compose, including SQL Server and Azure Service Bus emulator containers.
 

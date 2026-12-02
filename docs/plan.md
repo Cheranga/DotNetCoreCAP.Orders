@@ -60,23 +60,25 @@ Add only the supporting projects needed by the implementation:
   - Versioned event contracts shared by the API and inventory service
 - `src/Orders.Migrations`
   - DbUp runner and scripts for both schemas in the shared database
-- `deploy/docker-compose.yml`
-  - SQL Server
-  - Azure Service Bus emulator
-  - Both application services
+- `deploy/compose.yaml`
+  - Local SQL Server and Azure Service Bus emulator infrastructure
+- `deploy/servicebus/Config.json`
+  - Emulator namespace, CAP topic, and consumer-group subscriptions
+- `deploy/.env.example` and `deploy/README.md`
+  - Local-only environment settings and container instructions
 - `docs/blog.md`
   - Companion article describing the implementation
 
 ## 1. Establish the Solution and Development Environment
 
 - [x] Add a .NET 10 solution containing `Orders.Api`, `Orders.Inventory.Service`, and `Orders.Tests`.
-- [ ] Add `Orders.Contracts` and `Orders.Migrations` projects and their required project references.
-- [ ] Select stable, maintained NuGet versions compatible with .NET 10.
+- [x] Add `Orders.Contracts` and `Orders.Migrations` projects and their required project references.
+- [x] Select stable, maintained NuGet versions compatible with .NET 10 and pin patched transitive dependencies.
 - [ ] Use .NET configuration providers for environment-specific settings.
-- [ ] Define local-only service names and ports.
+- [x] Define local-only service names and ports.
 - [ ] Add health endpoints for both services.
-- [ ] Add container definitions for SQL Server and the Azure Service Bus emulator.
-- [ ] Add Docker and Podman-compatible Compose instructions.
+- [x] Add container definitions for SQL Server and the Azure Service Bus emulator.
+- [x] Add Docker and Podman Compose instructions; the complete infrastructure stack was run and checked with Podman Compose.
 - [ ] Ensure the services can run independently and communicate only through the configured transport.
 
 ## 2. Build Database Infrastructure
@@ -97,8 +99,9 @@ Add only the supporting projects needed by the implementation:
 - [ ] Use SQL Server as CAP's storage provider.
 - [ ] Use Azure Service Bus as CAP's message transport.
 - [ ] Store CAP outbox records in the SQL Server database.
-- [ ] Configure the broker connection for local emulator usage.
-- [ ] Configure local emulator and SQL Server connection settings using environment variables or local secret storage; do not add cloud authentication.
+- [ ] Configure CAP's broker connection for local emulator usage.
+- [x] Preconfigure the emulator's `cap` topic and versioned consumer-group subscriptions; set CAP `AutoProvision` to `false` because its management client does not target the emulator's non-default management port.
+- [x] Define local emulator and SQL Server settings through environment variables; do not add cloud authentication.
 - [ ] Keep secrets out of source control and use environment variables or secret managers.
 - [ ] Define explicit event names and versioned contract namespaces.
 - [ ] Configure retry and failure behavior suitable for a demo.

@@ -11,4 +11,8 @@
     <PackageReference Include="DbUp-SqlServer" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Scripts\*.sql" />
+  </ItemGroup>
+
 </Project>

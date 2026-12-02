@@ -3,13 +3,13 @@
 Plan is to use `DotNetCore CAP` to integrate an order management api with an inventory processing service.
 The order management api will be responsible for receiving orders and sending them to the inventory processing service
 for fulfillment.
-The inventory processing service will handle the actual processing of the orders, including checking
-inventory levels, updating stock, and notifying the order management api of the order status.
+The inventory processing service will evaluate orders, record reservations for accepted orders,
+and notify the order management api of the outcome.
 
 ## Context
 
-Context is to create a BLOG post to document the implementation of the order management system using DotNetCore CAP,
-Azure Service Bus, SQL Server, and DbUp in a production-like environment.
+Context is to create a BLOG post documenting a simple order management demo using DotNetCore CAP,
+Azure Service Bus, SQL Server, Entity Framework Core, and DbUp.
 
 The implementation is a local-only demo. Azure deployment and Managed Identity configuration are out of scope.
 
@@ -35,6 +35,8 @@ To store the order and inventory data, we will use SQL Server as the database ma
   service to ensure data isolation and maintainability.
 * SQL server will also be used as the storage provider for CAP, allowing us to persist messages in the same database as
   the application data.
+* Use Entity Framework Core for application data access, with one `DbContext` per service and `DateTimeOffset` for timestamp properties.
+* Use DbUp SQL scripts for schema changes; do not use EF Core migrations.
 
 ### DbUp
 
@@ -60,10 +62,16 @@ Preference is to use Podman for containerization.
 * An order may contain at most 50 lines, with a quantity from 1 through 100 per line.
 * Repeated SKU lines within one request are rejected as a validation error.
 * Orders begin in `Created` and end in `Fulfilled` or `Rejected`.
-* If any SKU is missing or has insufficient stock, reject the complete order without changing any inventory.
+* The inventory service records reservations rather than maintaining stock levels.
+* To demonstrate asynchronous rejection, reject the entire order if any item quantity exceeds 10. Create no successful reservation records for other items in a rejected order.
+* Quantities from 1 through 100 remain valid API input; quantities above 10 are rejected by the inventory service, not by the API.
 * The API provides `POST /orders` and `GET /orders/{orderId}` and is anonymous for this local demo.
-* Order creation requires a client-provided idempotency key. Reusing the key with the same request returns the original order; reusing it with a different request returns `409 Conflict`.
-* Duplicate delivery of CAP events must not repeat business effects.
+* The inventory service publishes the outcome and the API updates the order to `Fulfilled` or `Rejected`, including a reason for rejection.
+* Client-provided idempotency keys are out of scope. Duplicate CAP deliveries must not create duplicate reservations or repeat business effects.
+
+## Testing
+
+Automated testing is deferred for a later discussion. Dedicated DbUp migration tests are not required.
 
 ## Documentation
 

@@ -30,7 +30,7 @@ The database connection strings use SQL authentication with the local SA account
 
 CAP's Azure Service Bus provider uses `Azure.Messaging.ServiceBus` 7.20.1, the SDK version Microsoft documents as supporting the emulator. The emulator supports AMQP over TCP (not AMQP WebSockets). Configure CAP with `AutoProvision = false` for this emulator setup: CAP otherwise uses its administration client against the default HTTP management port, whereas the emulator's management API is on port 5300. `Config.json` therefore pre-creates the CAP `cap` topic and the `orders-api.v1` and `orders-inventory-service.v1` subscriptions. CAP appends `.v1` to consumer group names; keep the base group names in code aligned with these configured subscriptions.
 
-The emulator is a development/test-only service. It does not preserve broker entities or messages when its container restarts, and Microsoft recommends sequential test scenarios. The Testcontainers integration fixture must start the SQL Server dependency and emulator together, wait for emulator health at `/health`, and avoid parallel test suites sharing the same emulator namespace. Testcontainers' `Testcontainers.MsSql` module only provides SQL Server; use a generic Testcontainers container for the emulator and mount the same `Config.json`.
+The emulator is a development/test-only service. It does not preserve broker entities or messages when its container restarts, and Microsoft recommends sequential test scenarios. Automated integration testing is deferred.
 
 Microsoft documents Docker as the emulator prerequisite. Podman is OCI-compatible and `podman compose` can run the Compose file, but Microsoft does not list Podman as an officially supported engine. Verify the complete stack on the intended Podman host before relying on it.
 
@@ -49,6 +49,38 @@ podman compose --env-file deploy/.env -f deploy/compose.yaml up -d
 ```
 
 Compose starts SQL Server before the emulator but does not wait for SQL Server to be ready. The emulator waits and checks its SQL dependency during startup; check emulator readiness at `http://localhost:5300/health` before connecting. Stop the local stack with the corresponding `compose ... down` command.
+
+## Database Migrations
+
+The current scripts describe the reservation-based demo. EF Core mappings and service behavior are still being implemented.
+
+Start SQL Server first, then run migrations **before starting either application**. The runner is a separate command; the applications do not apply migrations on startup. It requires permission to create the target database if it does not exist and to create schemas, tables, and indexes.
+
+Set `ConnectionStrings__Orders` in your shell to the shared database connection string using your local SQL Server password and port, then run:
+
+```powershell
+# Replace <local-password> and the port with your local values.
+$env:ConnectionStrings__Orders = 'Server=127.0.0.1,1433;Database=Orders;User Id=sa;Password=<local-password>;Encrypt=True;TrustServerCertificate=True'
+dotnet run --project src\Orders.Migrations\Orders.Migrations.csproj
+```
+
+The runner rejects missing connection strings and SQL Server system databases, and exits nonzero on failure. Do not commit credentials. When both services are implemented, configure `ConnectionStrings__Orders` and `ConnectionStrings__Inventory` to point to this same `Orders` database; they use separate schemas.
+
+DbUp applies embedded scripts in numeric order, one transaction per script, and records completed scripts in `dbo.SchemaVersions`:
+
+1. `001_CreateSchemas.sql` creates the `orders` and `inventory` schemas when absent.
+2. `002_CreateOrders.sql` creates orders, order lines, and order-side processed events.
+3. `003_CreateInventory.sql` creates reservations and inventory-side processed events.
+
+No inventory seed data is required: the demo uses a quantity-based reservation rule rather than stock levels.
+
+Rerunning migrations skips journaled scripts and does not reset existing records. The initial scripts were revised during development; if the earlier stock-based scripts were already applied to a database, DbUp will not rerun them and that database will not match this schema. Use a new database for this draft or create an explicit upgrade migration; do not delete existing data without reviewing it. For subsequent changes, add a new numbered script rather than editing an applied script. SKU and event ID comparisons use a case-sensitive binary collation; the schema reserves up to 128 characters for SKUs and event IDs and 256 for customer IDs. The API and event handlers must validate and normalize inputs consistently with these limits and comparisons.
+
+The existing tables retain primary keys, foreign keys, and uniqueness constraints but omit SQL check constraints. Application validation and processing must enforce business rules; the database alone does not enforce them.
+
+The scripts use `datetimeoffset` for timestamps and a string order status. EF Core must map the `OrderStatus` enum to the stored string explicitly.
+
+Automated testing will be addressed later; dedicated migration tests are not required.
 
 References:
 

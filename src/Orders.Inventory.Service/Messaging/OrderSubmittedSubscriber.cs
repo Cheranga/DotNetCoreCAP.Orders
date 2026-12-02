@@ -1,6 +1,5 @@
 using System.Text.RegularExpressions;
 using DotNetCore.CAP;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Orders.Contracts.V1;
 using Orders.Inventory.Service.Models;
@@ -29,24 +28,7 @@ public sealed class OrderSubmittedSubscriber(InventoryDbContext db, ICapPublishe
             throw new ArgumentException("The submitted order event is invalid.", nameof(message));
         }
 
-        var eventId = message.EventId.ToString("D");
         await using var transaction = await db.Database.BeginTransactionAsync(publisher, cancellationToken: cancellationToken);
-        db.ProcessedEvents.Add(new ProcessedEvent(eventId, DateTimeOffset.UtcNow));
-        try
-        {
-            await db.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 2601 or 2627 })
-        {
-            await transaction.RollbackAsync(cancellationToken);
-            db.ChangeTracker.Clear();
-            if (await db.ProcessedEvents.AsNoTracking().AnyAsync(x => x.EventId == eventId, cancellationToken))
-            {
-                return;
-            }
-            throw;
-        }
-
         var outcome = InventoryDecision.Decide(message.Items, Random.Shared.Next(2) == 1);
         await (outcome switch
         {

@@ -74,7 +74,7 @@ Preference is to use Podman for containerization.
 * Quantities from 1 through 100 remain valid API input; quantities above 10 are rejected by the inventory service, not by the API.
 * The API provides `POST /orders` and `GET /orders/{orderId}` and is anonymous for this local demo.
 * The inventory service publishes the outcome and the API updates the order status, including a reason for rejection.
-* Client-provided idempotency keys are out of scope. Duplicate CAP deliveries must not create duplicate reservations or repeat business effects.
+* Client-provided idempotency keys and application-level Inventory event deduplication are out of scope. Duplicate deliveries can repeat work or fail on the reservation primary key.
 
 ## Testing
 

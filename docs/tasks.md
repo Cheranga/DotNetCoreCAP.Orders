@@ -3,7 +3,7 @@
 Track work by task ID. Mark a task complete only after its stated outcome is implemented and verified. Task sections
 roughly follow implementation dependencies, but incomplete verification does not prevent independent work from proceeding.
 
-The scope has changed to EF Core with DbUp, separate service databases, and simulated stock availability. Focused decision and status-transition tests are included; broader automated testing is deferred. Basic order and inventory flows and a duplicate fulfilled-event delivery were exercised before the database split; end-to-end verification of the new replenishment flow, failure paths, and concurrency remain.
+The scope has changed to EF Core with DbUp, separate service databases, and simulated stock availability. Focused decision and status-transition tests are included; broader automated testing is deferred. Basic order and inventory flows were exercised before the database split; end-to-end verification of the new replenishment flow, failure paths, and concurrency remain. Inventory event deduplication is out of scope.
 
 ## 1. Solution Foundation
 
@@ -26,9 +26,7 @@ The scope has changed to EF Core with DbUp, separate service databases, and simu
 - [x] **T009** Configure separate `Orders.Migrations` and `Inventory.Migrations` DbUp runners with independent journals.
 - [x] **T009A** Provide Compose migration containers that wait for SQL Server's health check, run once, and exit.
 - [x] **T010** Align order and order-line tables with EF Core models, retaining only data needed for the revised demo.
-- [x] **T011** Implement the reservation-based inventory consumer's processed-event record and transactional duplicate
-  handling. Replaying one fulfilled event did not repeat reservations or publish another outcome; broader duplicate and
-  concurrency verification remains under T033 and T047.
+- **T011** Removed from scope: application-level Inventory processed-event tracking and duplicate suppression.
 - [x] **T012** Align DbUp scripts with the reservation-based design; stock seeding is no longer required.
 - [ ] **T013** Ensure migrations complete before applications start and document execution order. Compose starts the
   migration containers after SQL Server is healthy, and the host-run prerequisite is documented; automatic application
@@ -78,8 +76,8 @@ The scope has changed to EF Core with DbUp, separate service databases, and simu
 ## 5. Inventory Processing and Status Updates
 
 - [x] **T032** Implement an Inventory Processing CAP consumer for `OrderSubmitted`.
-- [ ] **T033** Validate event contents and ensure redelivery cannot create duplicate reservations or repeat business
-  effects. Implemented; rejected-event replay, concurrent redelivery, and failure-path verification remain.
+- [ ] **T033** Validate event contents and document redelivery limitations. Validation is implemented; application-level
+  duplicate suppression is out of scope and repeated deliveries may publish extra messages or cause key conflicts.
 - [x] **T034** Apply the demo rule to the entire order before creating reservations: reject if any quantity exceeds 10.
 - [ ] **T035** Fulfill an order when every quantity is at most 10 and simulated stock is available; record all reservations in one transaction.
 - [x] **T036** Reject the whole order when any quantity exceeds 10; do not create successful reservations for other
@@ -126,6 +124,6 @@ until the relevant sections are complete, verified, and publication-ready.
 - [ ] **T057** Build the full solution and verify the agreed local demo scenarios; broader automated testing is deferred.
 - [ ] **T058** Perform a final acceptance check: local services communicate through CAP, eligible orders create
   reservations when stock is available, simulated shortages generate a replenishment log and waiting status,
-  orders containing a quantity above 10 are rejected without successful reservations, and duplicate events create no repeated business effects.
+  orders containing a quantity above 10 are rejected without successful reservations, and duplicate-delivery limitations are documented.
 - [ ] **T059** Review the README and documentation links so a reader can find requirements, this task list, local setup
   instructions, and the companion article.

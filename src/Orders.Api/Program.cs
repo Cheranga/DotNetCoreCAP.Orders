@@ -15,7 +15,9 @@ var broker = builder.Configuration.GetConnectionString("AzureServiceBus")
 
 builder.Services.AddDbContext<OrdersDbContext>(options => options.UseSqlServer(connectionString));
 builder.Services.AddScoped<IValidator<CreateOrderRequest>, CreateOrderValidator>();
-builder.Services.AddScoped<OrderOutcomeSubscriber>();
+builder.Services.AddScoped<OrderAwaitingStockSubscriber>();
+builder.Services.AddScoped<OrderFulfilledSubscriber>();
+builder.Services.AddScoped<OrderRejectedSubscriber>();
 builder.Services.AddCap(options =>
 {
     options.DefaultGroupName = "orders-api";

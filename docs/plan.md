@@ -34,7 +34,7 @@ The implementation will demonstrate reliable event-driven communication with CAP
 - Order and inventory services use separate SQL Server databases and separate DbUp migration runners.
 - APIs are anonymous for the local demo.
 - Client-provided idempotency keys are out of scope.
-- CAP event handlers de-duplicate repeated delivery.
+- Application-level Inventory event deduplication is out of scope; repeated delivery may repeat work or cause reservation key conflicts.
 - Focused decision and status-transition tests are included; broader automated testing is deferred and dedicated migration tests are not required.
 - Local container configuration uses connection strings supplied outside source control.
 - Azure deployment and Managed Identity configuration are out of scope; the solution is local-only.
@@ -96,7 +96,7 @@ Add only the supporting projects needed by the implementation:
 - [x] Add a migration journal and document script execution order.
 - [x] Align order models and tables with the simplified demo; retain GUID identifiers and `DateTimeOffset` timestamps.
 - [x] Replace stock-based inventory models and tables with reservation records.
-- [x] Preserve the uniqueness needed to prevent duplicate CAP delivery effects; replay of a fulfilled event was exercised against the emulator.
+- [x] Preserve the reservation primary key. Application-level duplicate-event tracking is out of scope and the primary key alone does not ensure idempotent processing.
 - [ ] Ensure each DbUp runner completes before its application starts. Compose waits for SQL Server health before running migrations; automatic application startup ordering is planned under T049.
 - [x] Align DbUp SQL scripts with EF Core mappings, including timestamp storage and an explicit enum mapping; do not use EF migrations.
 - [x] Verify the revised scripts apply and rerun safely against a temporary database.
@@ -139,14 +139,14 @@ Add only the supporting projects needed by the implementation:
 ## 5. Implement Inventory Processing
 
 - [x] Implement a CAP consumer for `OrderSubmitted`.
-- [x] Implement transactional processed-event handling for duplicate delivery; replay of one fulfilled event was exercised against the emulator.
+- Application-level processed-event tracking was removed from the demo; replay may repeat work or cause reservation key conflicts.
 - [ ] Validate that the event's order ID and lines are well formed.
 - [x] Reject the entire order if any item quantity exceeds 10; do not create successful reservations for other items.
 - [ ] Record reservations for all items when simulated stock is available in a transaction.
 - [ ] Publish and consume a simulated internal replenishment request and publish `OrderAwaitingStock` when stock is unavailable. Implemented; end-to-end verification remains.
 - [ ] Publish `OrderFulfilled` after reservations succeed.
 - [ ] Publish `OrderRejected` with a reason when the demo rule rejects the order.
-- [ ] Verify repeated event delivery does not duplicate reservations or status changes, including rejected-event replay, concurrent redelivery, and failure paths.
+- [ ] Document and verify duplicate-delivery limitations, including repeated messages, reservation key conflicts, and status changes.
 - [ ] Define the outbox publication boundary for inventory and status events.
 
 ## 6. Implement Status Synchronization
@@ -161,7 +161,7 @@ Add only the supporting projects needed by the implementation:
 
 Focused tests cover the inventory decision and status transitions; broader automated testing is deferred and dedicated DbUp migration tests are not required.
 Verify the local demo manually, including simulated replenishment, successful reservations, whole-order rejection,
-status updates, and repeated event delivery without duplicate business effects.
+status updates, and the limitations of repeated event delivery.
 
 ## 8. Local Operations
 
@@ -201,7 +201,7 @@ Maintain the draft in `docs/blog.md` as implementation progresses, replacing pla
 - [ ] An order with simulated insufficient stock is marked `AwaitingStock`, and the internal subscriber logs the replenishment request without placing a real stock order.
 - [ ] An order with any quantity above 10 is rejected without successful reservations for its other items.
 - [ ] `GET /orders/{orderId}` reports `Created`, `AwaitingStock`, `Fulfilled`, or `Rejected`.
-- [ ] Repeated event delivery does not duplicate business effects; client submission idempotency is out of scope.
+- [ ] Document that Inventory redelivery can repeat business effects; client submission and Inventory event idempotency are out of scope.
 - [ ] The local demo scenarios are verified manually; broader automated testing will be decided later.
 - [ ] The local stack runs through Podman or Docker Compose.
 - [ ] The companion blog article contains all required implementation sections.

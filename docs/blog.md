@@ -2,7 +2,7 @@
 
 *A small .NET demo of transactional messaging with DotNetCore.CAP, SQL Server, and Azure Service Bus.*
 
-> **Work in progress:** The basic flow and one fulfilled-event replay were exercised before the databases were separated. End-to-end behavior with separate databases, rollback, and concurrency still need verification.
+> **Work in progress:** The basic flow was exercised before the databases were separated. End-to-end behavior with separate databases, rollback, and concurrency still need verification.
 
 Imagine an API saves an order successfully, then crashes before publishing the message that tells inventory to process it. The customer has an order. Inventory has no idea.
 
@@ -85,15 +85,15 @@ CAP creates its own `Published` and `Received` storage tables under the configur
 
 The Orders API validates the request, saves the order, then publishes `OrderSubmitted` through CAP in the same CAP-enabled transaction.
 
-The Inventory service validates the event again at its boundary. It records the event ID in its processed-event table, then makes an all-or-nothing decision:
+The Inventory service validates the event again at its boundary, then makes an all-or-nothing decision:
 
 - If any quantity exceeds 10, publish `OrderRejected`; create no reservations.
 - Otherwise, randomly simulate availability. If available, record all reservations and publish `OrderFulfilled`.
 - If unavailable, publish an internal `StockReplenishmentRequested` and an `OrderAwaitingStock` integration event. No reservations are created.
 
-The processed-event record, reservation writes, and outgoing outcome are handled together in a CAP-enabled transaction. The event ID is a primary key: if inserting it fails because it already exists, the handler rolls back and checks the processed-event table before acknowledging the duplicate. One fulfilled-event replay was exercised before the database split; rejected-event replay, concurrency, and further failure cases remain to be verified.
+Reservation writes, when present, and outgoing messages are handled together in a CAP-enabled transaction. This demo does not perform application-level deduplication of submitted events. A redelivery can make a different random decision, publish additional events, or hit the reservation primary key if reservations already exist. CAP's outbox and received-message storage do not guarantee exactly-once business effects.
 
-The internal replenishment handler logs the requested items; it does not place an order or resume the waiting order. Delivery can be repeated, so duplicate log entries are possible. The Orders API applies a waiting update only to `Created` orders and terminal updates to `Created` or `AwaitingStock`, so a late waiting event cannot replace a terminal status.
+The internal replenishment handler logs the requested items; it does not place an order or resume the waiting order. Delivery can be repeated, so duplicate log entries are possible. The Orders API has a separate subscriber for each status event. Each subscriber applies its update only when the transition is allowed: waiting from `Created`, and terminal outcomes from `Created` or `AwaitingStock`. A late waiting event cannot replace a terminal status.
 
 ```mermaid
 sequenceDiagram
@@ -113,7 +113,6 @@ sequenceDiagram
     ODB-->>Work: CAP delivers OrderSubmitted after commit
     Work->>Inventory: OrderSubmitted
     Inventory->>IDB: Begin transaction
-    Inventory->>IDB: Record event ID
     alt Any item quantity > 10
         Inventory->>IDB: Store OrderRejected in outbox
     else Stock simulated as available
@@ -190,7 +189,7 @@ The broker rule selects the subscription; CAP then selects the handler. With `Au
 EF Core is used for application reads and writes, not for schema migrations. DbUp runs ordered SQL scripts from separate console projects:
 
 - `Orders.Migrations` creates the `orders` schema and order tables in `Orders`.
-- `Inventory.Migrations` creates the `inventory` schema, reservations, and processed-event table in `Inventory`.
+- `Inventory.Migrations` creates the `inventory` schema and reservations in `Inventory`.
 
 Each database has its own `dbo.SchemaVersions` journal. DbUp records the scripts it has applied and skips them on a rerun. Each script runs in its own transaction.
 
@@ -198,7 +197,7 @@ The console entry points load their connection settings from environment configu
 
 The tables retain primary and foreign keys for identity and relationships. They intentionally omit check and default constraints for this demo; the services supply status and timestamps, while application validation and processing enforce business rules.
 
-**Already have the old shared-database schema?** The new scripts do not move or delete existing data, and DbUp does not rerun already-journaled scripts. Use fresh `Orders` and `Inventory` databases for this setup, or plan a data migration explicitly before switching connections. Do not drop existing databases or tables without reviewing them.
+**Already have an older schema?** DbUp does not rerun already-journaled scripts or move existing data. The inventory creation script no longer creates the old processed-event table, but it does not remove that table from an existing database. Use fresh databases or plan a data migration explicitly. Do not drop existing databases or tables without reviewing them.
 
 ## Run it locally
 
@@ -268,11 +267,11 @@ $order = Invoke-RestMethod -Method Post `
 Invoke-RestMethod -Uri "http://127.0.0.1:5187/orders/$($order.id)"
 ```
 
-The order may initially be `Created`; repeat the lookup after inventory processes it. A quantity of `2` can lead to `Fulfilled` or `AwaitingStock` because availability is random. For a waiting order, inspect the Inventory logs for the simulated replenishment request. Submit a new order with quantity `11` to see the asynchronous rejection and its reason. The demo has no client submission idempotency key, so repeating the POST creates another order. Consumer idempotency addresses a different problem: redelivery of the *same event*, rather than a client submitting a second order.
+The order may initially be `Created`; repeat the lookup after inventory processes it. A quantity of `2` can lead to `Fulfilled` or `AwaitingStock` because availability is random. For a waiting order, inspect the Inventory logs for the simulated replenishment request. Submit a new order with quantity `11` to see the asynchronous rejection and its reason. The demo has no client submission idempotency key, so repeating the POST creates another order. It also does not deduplicate redelivery of the same submitted event.
 
 ## What this demo deliberately leaves out
 
-This is a local learning project, not a production design. Availability is random and does not model real stock or concurrent allocation. Replenishment only writes a log and does not resume waiting orders. The API is anonymous, client-request idempotency is out of scope, and the Azure Service Bus emulator is for development and testing rather than durable production messaging. Focused decision tests exist; separate-database end-to-end verification, rollback, failure-path, and concurrency checks remain.
+This is a local learning project, not a production design. Availability is random and does not model real stock or concurrent allocation. Replenishment only writes a log and does not resume waiting orders. The API is anonymous, client-request and Inventory consumer idempotency are out of scope, and the Azure Service Bus emulator is for development and testing rather than durable production messaging. Focused decision tests exist; separate-database end-to-end verification, rollback, failure-path, and concurrency checks remain.
 
 Those limitations are useful discussion points, too. A production system would need to revisit authentication, real inventory concurrency, deployment, observability, retry and dead-letter policy, and automated testing.
 

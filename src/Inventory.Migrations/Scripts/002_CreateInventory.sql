@@ -6,10 +6,3 @@ CREATE TABLE [inventory].[Reservations]
     [CreatedAtUtc] DATETIMEOFFSET(7) NOT NULL,
     CONSTRAINT [PK_Reservations] PRIMARY KEY ([OrderId], [Sku])
 );
-
-CREATE TABLE [inventory].[ProcessedEvents]
-(
-    [EventId] NVARCHAR(128) NOT NULL,
-    [ProcessedAtUtc] DATETIMEOFFSET(7) NOT NULL,
-    CONSTRAINT [PK_Inventory_ProcessedEvents] PRIMARY KEY ([EventId])
-);

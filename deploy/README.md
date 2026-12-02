@@ -97,13 +97,13 @@ Each runner requires a connection string and password and exits nonzero on failu
 Each DbUp runner applies its own embedded scripts in numeric order, one transaction per script, and records completed scripts in its database's `dbo.SchemaVersions`:
 
 1. `Orders.Migrations` creates the `orders` schema, orders, order lines, and order-side processed events.
-2. `Inventory.Migrations` creates the `inventory` schema, reservations, and inventory-side processed events.
+2. `Inventory.Migrations` creates the `inventory` schema and reservations.
 
 No inventory seed data is required: the demo uses a quantity-based rejection rule and random simulated availability rather than stock levels. Simulated replenishment only logs a request; it does not place an order or resume orders waiting for stock.
 
 Rerunning migrations skips journaled scripts and does not reset existing records. For subsequent changes after applying the scripts, add a new numbered script rather than editing an applied script.
 
-Earlier versions placed both services' tables in one database. Revised scripts do not move or remove existing data, and DbUp does not rerun already journaled scripts. For an existing installation, use fresh databases or plan a data migration explicitly before switching connections; do not delete existing databases or tables without reviewing them.
+Earlier versions placed both services' tables in one database. DbUp does not rerun already journaled scripts or move application data. The inventory creation script has also changed to omit `inventory.ProcessedEvents`; existing databases that already applied it retain that table. Use a fresh inventory database or plan a data migration explicitly. Do not delete existing databases or tables without reviewing their data.
 
 SKUs use the format `ITEM-XXXXXX`, where each `X` is an ASCII digit. Duplicate SKUs in an order are rejected.
 

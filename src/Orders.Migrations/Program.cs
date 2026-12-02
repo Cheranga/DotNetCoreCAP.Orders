@@ -1,6 +1,6 @@
+using System.Reflection;
 using DbUp;
 using Microsoft.Data.SqlClient;
-using Orders.Migrations;
 
 var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__Orders");
 if (string.IsNullOrWhiteSpace(connectionString))
@@ -31,7 +31,14 @@ if (string.IsNullOrWhiteSpace(connection.InitialCatalog) ||
 try
 {
     EnsureDatabase.For.SqlDatabase(connectionString);
-    var result = MigrationRunner.Upgrade(connectionString);
+    var result = DeployChanges.To
+        .SqlDatabase(connectionString)
+        .WithScriptsEmbeddedInAssembly(Assembly.GetExecutingAssembly())
+        .JournalToSqlTable("dbo", "SchemaVersions")
+        .WithTransactionPerScript()
+        .LogToConsole()
+        .Build()
+        .PerformUpgrade();
     if (!result.Successful)
     {
         Console.Error.WriteLine($"Database migration failed: {result.Error}");

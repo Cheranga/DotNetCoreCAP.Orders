@@ -23,7 +23,6 @@
       <ProjectReference Include="..\..\src\Orders.Api\Orders.Api.csproj" />
       <ProjectReference Include="..\..\src\Orders.Inventory.Service\Orders.Inventory.Service.csproj" />
       <ProjectReference Include="..\..\src\Orders.Contracts\Orders.Contracts.csproj" />
-      <ProjectReference Include="..\..\src\Orders.Migrations\Orders.Migrations.csproj" />
     </ItemGroup>
 
 </Project>

@@ -86,7 +86,7 @@ Add only the supporting projects needed by the implementation:
 - [x] Use the shared `Orders.Migrations` DbUp runner for both services' scripts.
 - [x] Add a migration journal and document script execution order.
 - [ ] Align order models and tables with the simplified demo; retain GUID identifiers and `DateTimeOffset` timestamps.
-- [ ] Replace stock-based inventory models and tables with reservation records.
+- [x] Replace stock-based inventory models and tables with reservation records.
 - [ ] Preserve the uniqueness needed to prevent duplicate CAP delivery effects.
 - [ ] Ensure the separate DbUp runner completes before application services start; automatic startup ordering is planned under T049.
 - [ ] Align DbUp SQL scripts with EF Core mappings, including timestamp storage and an explicit enum mapping; do not use EF migrations.

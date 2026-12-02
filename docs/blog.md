@@ -84,7 +84,11 @@ For this emulator setup, the Compose configuration pre-creates the CAP topic and
 
 EF Core will map the application models and handle database access. DbUp will run the SQL scripts that create and change the schema. Keeping these responsibilities separate lets the article show the SQL explicitly while still using EF Core in the services.
 
-The DbUp runner journals applied scripts. The current scripts create order and reservation tables, plus processed-event tables for duplicate handling; no stock seed data is needed. The EF Core mappings and consumers are still to be implemented, so we will add the final mappings and migration walkthrough once they are aligned.
+The DbUp runner applies three embedded scripts in order: one creates the service schemas, one creates the order tables, and one creates the reservation tables. It records completed scripts in `dbo.SchemaVersions` and runs each script in its own transaction. No stock seed data is needed.
+
+The order and reservation tables use `datetimeoffset` for timestamps. Reservations use an order ID and SKU as a composite key; each service also has a processed-event table. These tables provide places to record duplicate handling, but they do not implement it on their own. The inventory consumer must record processing and its outcome atomically, including for rejected orders that produce no reservations. EF Core mappings and consumers are still to be implemented.
+
+DbUp skips scripts already recorded in its journal. The initial scripts were revised during development, so a database created using the earlier stock-based scripts needs an explicit upgrade or a new database; rerunning the revised scripts will not change it. See the [migration guide](../deploy/README.md#database-migrations).
 
 ## From order to reservation
 

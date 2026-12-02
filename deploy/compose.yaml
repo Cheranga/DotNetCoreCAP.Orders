@@ -18,7 +18,7 @@ services:
         aliases:
           - sqlserver
 
-  migrations:
+  orders-migrations:
     build:
       context: ..
       dockerfile: src/Orders.Migrations/Dockerfile
@@ -27,6 +27,19 @@ services:
         condition: service_healthy
     environment:
       ConnectionStrings__Orders: "Server=sqlserver,1433;Database=Orders;User Id=sa;Encrypt=True;TrustServerCertificate=True"
+      Migrations__SqlPassword: ${MSSQL_SA_PASSWORD:?Set a strong local-only SA password}
+    networks:
+      - orders-local
+
+  inventory-migrations:
+    build:
+      context: ..
+      dockerfile: src/Inventory.Migrations/Dockerfile
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__Inventory: "Server=sqlserver,1433;Database=Inventory;User Id=sa;Encrypt=True;TrustServerCertificate=True"
       Migrations__SqlPassword: ${MSSQL_SA_PASSWORD:?Set a strong local-only SA password}
     networks:
       - orders-local

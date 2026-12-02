@@ -1,7 +1,6 @@
 using DotNetCore.CAP;
 using FluentValidation;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.EntityFrameworkCore;
 using Orders.Api.Models;
 using Orders.Api.Persistence;
 using Orders.Contracts.V1;

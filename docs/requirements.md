@@ -31,12 +31,11 @@ ASB will be used for message transport between the order management api and the 
 
 To store the order and inventory data, we will use SQL Server as the database management system.
 
-* For this demo, we will store the order and inventory data in a single database, but using separate schemas for each
-  service to ensure data isolation and maintainability.
-* SQL server will also be used as the storage provider for CAP, allowing us to persist messages in the same database as
-  the application data.
+* Order and inventory data use separate databases on the same SQL Server, with each service owning its own schema.
+* SQL Server is also the CAP storage provider; each service stores its CAP messages in its own application database.
 * Use Entity Framework Core for application data access, with one `DbContext` per service and `DateTimeOffset` for timestamp properties.
 * Use DbUp SQL scripts for schema changes; do not use EF Core migrations.
+* Use separate `Orders.Migrations` and `Inventory.Migrations` runners for the two databases.
 
 ### DbUp
 

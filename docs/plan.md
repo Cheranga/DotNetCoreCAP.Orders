@@ -29,6 +29,7 @@ The implementation will demonstrate reliable event-driven communication with CAP
 - SQL Server runs in Docker or Podman.
 - Azure Service Bus runs through the Azure Service Bus emulator container for local development.
 - DbUp manages the application schema; EF Core handles application data access without EF migrations.
+- Order and inventory services use separate SQL Server databases and separate DbUp migration runners.
 - APIs are anonymous for the local demo.
 - Client-provided idempotency keys are out of scope.
 - CAP event handlers de-duplicate repeated delivery.
@@ -60,7 +61,11 @@ Add only the supporting projects needed by the implementation:
 - `src/Orders.Contracts`
   - Versioned event contracts shared by the API and inventory service
 - `src/Orders.Migrations`
-  - DbUp runner and scripts for both schemas in the shared database
+  - DbUp runner and scripts for the orders database
+- `src/Inventory.Migrations`
+  - DbUp runner and scripts for the inventory database
+- `src/Migrations.Common`
+  - Shared DbUp runner implementation
 - `deploy/compose.yaml`
   - Local SQL Server and Azure Service Bus emulator infrastructure
 - `deploy/servicebus/Config.json`
@@ -73,7 +78,7 @@ Add only the supporting projects needed by the implementation:
 ## 1. Establish the Solution and Development Environment
 
 - [x] Add a .NET 10 solution containing `Orders.Api`, `Orders.Inventory.Service`, and `Orders.Tests`.
-- [x] Add `Orders.Contracts` and `Orders.Migrations` projects and their required project references.
+- [x] Add `Orders.Contracts`, both migration projects, and their required project references.
 - [x] Select stable, maintained NuGet versions compatible with .NET 10 and pin patched transitive dependencies.
 - [ ] Use .NET configuration providers for environment-specific settings.
 - [x] Define local-only service names and ports.
@@ -83,14 +88,14 @@ Add only the supporting projects needed by the implementation:
 
 ## 2. Build Database Infrastructure
 
-- [x] Create separate `orders` and `inventory` schemas in a shared SQL Server database.
-- [x] Use the shared `Orders.Migrations` DbUp runner for both services' scripts.
-- [x] Provide a Compose migration container that waits for SQL Server's health check, runs once, and exits.
+- [x] Create separate orders and inventory databases, each with its own service schema.
+- [x] Use separate `Orders.Migrations` and `Inventory.Migrations` runners with independent journals.
+- [x] Provide Compose migration containers that wait for SQL Server's health check, run once, and exit.
 - [x] Add a migration journal and document script execution order.
 - [x] Align order models and tables with the simplified demo; retain GUID identifiers and `DateTimeOffset` timestamps.
 - [x] Replace stock-based inventory models and tables with reservation records.
 - [x] Preserve the uniqueness needed to prevent duplicate CAP delivery effects; replay of a fulfilled event was exercised against the emulator.
-- [ ] Ensure the separate DbUp runner completes before application services start. Compose waits for SQL Server health before running migrations; automatic application startup ordering is planned under T049.
+- [ ] Ensure each DbUp runner completes before its application starts. Compose waits for SQL Server health before running migrations; automatic application startup ordering is planned under T049.
 - [x] Align DbUp SQL scripts with EF Core mappings, including timestamp storage and an explicit enum mapping; do not use EF migrations.
 - [x] Verify the revised scripts apply and rerun safely against a temporary database.
 - [ ] Use a separate EF Core `DbContext` for each service, sharing CAP transactions when publishing messages. Implemented; rollback behavior remains to be verified.

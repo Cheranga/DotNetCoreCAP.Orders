@@ -8,7 +8,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="DbUp-SqlServer" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" />
+    <ProjectReference Include="..\Migrations.Common\Migrations.Common.csproj" />
   </ItemGroup>
 
   <ItemGroup>

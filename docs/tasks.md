@@ -3,13 +3,13 @@
 Track work by task ID. Mark a task complete only after its stated outcome is implemented and verified. Task sections
 roughly follow implementation dependencies, but incomplete verification does not prevent independent work from proceeding.
 
-The scope has changed to EF Core with DbUp and a reservation-based demo. Automated testing is deferred. Basic order and inventory flows and a duplicate fulfilled-event delivery have been exercised with the local emulator; further failure-path and concurrency verification remain.
+The scope has changed to EF Core with DbUp, separate service databases, and a reservation-based demo. Automated testing is deferred. Basic order and inventory flows and a duplicate fulfilled-event delivery were exercised before the database split; end-to-end verification with separate databases, failure paths, and concurrency remain.
 
 ## 1. Solution Foundation
 
 - [x] **T001** Add `src/Orders.Api`, `src/Orders.Inventory.Service`, and `tests/Orders.Tests` to the solution.
-- [x] **T002** Add `src/Orders.Contracts` for shared versioned event contracts and `src/Orders.Migrations` for DbUp
-  scripts; wire required project references.
+- [x] **T002** Add `src/Orders.Contracts` for shared versioned event contracts and separate `Orders.Migrations` and
+  `Inventory.Migrations` projects for service-specific DbUp scripts; wire required project references.
 - [x] **T003** Set and verify `net10.0` across every project, then select compatible stable package versions for CAP,
   SQL Server, DbUp, FluentValidation, and Testcontainers.
 - [x] **T004** Define configuration keys and local service ports for SQL Server and the Azure Service Bus emulator; keep
@@ -22,19 +22,19 @@ The scope has changed to EF Core with DbUp and a reservation-based demo. Automat
 
 ## 2. Database and Migrations
 
-- [x] **T008** Create the shared SQL Server database and separate `orders` and `inventory` schemas.
-- [x] **T009** Configure the `Orders.Migrations` DbUp runner and migration journal.
-- [x] **T009A** Provide a Compose migration container that waits for SQL Server's health check, runs once, and exits.
+- [x] **T008** Create separate orders and inventory SQL Server databases with their respective schemas.
+- [x] **T009** Configure separate `Orders.Migrations` and `Inventory.Migrations` DbUp runners with independent journals.
+- [x] **T009A** Provide Compose migration containers that wait for SQL Server's health check, run once, and exit.
 - [x] **T010** Align order and order-line tables with EF Core models, retaining only data needed for the revised demo.
 - [x] **T011** Implement the reservation-based inventory consumer's processed-event record and transactional duplicate
   handling. Replaying one fulfilled event did not repeat reservations or publish another outcome; broader duplicate and
   concurrency verification remains under T033 and T047.
 - [x] **T012** Align DbUp scripts with the reservation-based design; stock seeding is no longer required.
 - [ ] **T013** Ensure migrations complete before applications start and document execution order. Compose starts the
-  migration container after SQL Server is healthy, and the host-run prerequisite is documented; automatic application
+  migration containers after SQL Server is healthy, and the host-run prerequisite is documented; automatic application
   startup ordering remains for T049.
 - [x] **T014** Verify the DbUp runner applies scripts and can be rerun safely. Verified against a temporary SQL Server
-  database; the dedicated migration test has been removed and automated testing is deferred.
+  database for each service after the split; the dedicated migration test has been removed and automated testing is deferred.
 - [x] **T014A** Align the order and reservation models with the revised scope, retaining an order status enum and
   `DateTimeOffset` timestamps.
 - [x] **T014B** Align DbUp SQL migrations with the EF Core mappings, including enum and timestamp storage.
@@ -45,7 +45,7 @@ The scope has changed to EF Core with DbUp and a reservation-based demo. Automat
 
 - [x] **T015** Define versioned `OrderSubmitted`, `OrderFulfilled`, and `OrderRejected` event contracts in
   `Orders.Contracts` and assign stable CAP event names.
-- [x] **T016** Configure CAP SQL Server storage for both services using the shared database and service-appropriate
+- [x] **T016** Configure CAP SQL Server storage for each service using its own database and service-appropriate
   schema/table settings.
 - [x] **T017** Configure CAP Azure Service Bus transport for the local emulator using environment-provided connection
   settings.

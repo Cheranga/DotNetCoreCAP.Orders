@@ -52,37 +52,42 @@ SQL Server's health check runs a query with `sqlcmd`, using `SQLCMDPASSWORD` set
 
 ## Database Migrations
 
-The current scripts describe the reservation-based demo. Each service uses its own EF Core context and CAP storage schema in the shared database.
+The current scripts describe the reservation-based demo. The order and inventory services use separate `Orders` and `Inventory` databases, each with its own EF Core context, application schema, CAP storage schema, and migration journal.
 
-Run migrations **before starting either application**. Compose starts the migration container during normal startup after SQL Server becomes healthy; it runs once and exits. The applications do not apply migrations on startup. The runner requires permission to create the target database if it does not exist and to create schemas, tables, and indexes.
+Run each service's migrations **before starting that application**. Compose starts both migration containers during normal startup after SQL Server becomes healthy; each runs once and exits. The applications do not apply migrations on startup. The SQL login requires permission to create both databases, schemas, tables, and indexes.
 
-To run the migration container, use the following command. Compose starts SQL Server if needed and waits for its health check to pass; it supplies the connection settings for the `Orders` database and the SQL Server password from `deploy/.env`:
+To run either migration container separately, use the following commands. Compose starts SQL Server if needed and waits for its health check to pass; it supplies the database connection settings and SQL Server password from `deploy/.env`:
 
 ```powershell
-podman compose --env-file deploy/.env -f deploy/compose.yaml run --build --rm migrations
+podman compose --env-file deploy/.env -f deploy/compose.yaml run --build --rm orders-migrations
+podman compose --env-file deploy/.env -f deploy/compose.yaml run --build --rm inventory-migrations
 ```
 
-Use `docker compose` instead if you have Docker. The command above can also run migrations independently of normal startup. If SQL Server fails its health check or migrations fail, the command exits nonzero. The runner adds the separately supplied password using `SqlConnectionStringBuilder`, which handles special characters in the password. The SQL login must have permission to create the target database and its objects. When using `compose up -d`, check the migration container's exit status and logs before starting the applications; detached startup does not report migration completion.
+Use `docker compose` instead if you have Docker. If SQL Server fails its health check or migrations fail, the command exits nonzero. Each runner adds the separately supplied password using `SqlConnectionStringBuilder`, which handles special characters in the password. When using `compose up -d`, check both migration containers' exit statuses and logs before starting the applications; detached startup does not report migration completion.
 
-Alternatively, run the migration application on the host. Set `ConnectionStrings__Orders` using the host port and local SQL Server password, then run:
+Alternatively, run each migration application on the host. The entry points use .NET's environment-variable configuration provider and pass the connection string and separate password to the shared runner:
 
 ```powershell
 # Replace <local-password> and the port with your local values.
-$env:ConnectionStrings__Orders = 'Server=127.0.0.1,1433;Database=Orders;User Id=sa;Password=<local-password>;Encrypt=True;TrustServerCertificate=True'
+$env:Migrations__SqlPassword = '<local-password>'
+$env:ConnectionStrings__Orders = 'Server=127.0.0.1,1433;Database=Orders;User Id=sa;Encrypt=True;TrustServerCertificate=True'
 dotnet run --project src\Orders.Migrations\Orders.Migrations.csproj
+$env:ConnectionStrings__Inventory = 'Server=127.0.0.1,1433;Database=Inventory;User Id=sa;Encrypt=True;TrustServerCertificate=True'
+dotnet run --project src\Inventory.Migrations\Inventory.Migrations.csproj
 ```
 
-The runner rejects missing connection strings and SQL Server system databases, and exits nonzero on failure. Do not commit credentials. Configure the API's `ConnectionStrings__OrdersDb` and the inventory service's `ConnectionStrings__InventoryDb` to point to this same `Orders` database; they use separate schemas.
+Each runner requires a connection string and password and exits nonzero on failure. Do not commit credentials. Configure the API's `ConnectionStrings__OrdersDb` to point to `Orders` and the inventory service's `ConnectionStrings__InventoryDb` to point to `Inventory`.
 
-DbUp applies embedded scripts in numeric order, one transaction per script, and records completed scripts in `dbo.SchemaVersions`:
+Each DbUp runner applies its own embedded scripts in numeric order, one transaction per script, and records completed scripts in its database's `dbo.SchemaVersions`:
 
-1. `001_CreateSchemas.sql` creates the `orders` and `inventory` schemas when absent.
-2. `002_CreateOrders.sql` creates orders, order lines, and order-side processed events.
-3. `003_CreateInventory.sql` creates reservations and inventory-side processed events.
+1. `Orders.Migrations` creates the `orders` schema, orders, order lines, and order-side processed events.
+2. `Inventory.Migrations` creates the `inventory` schema, reservations, and inventory-side processed events.
 
 No inventory seed data is required: the demo uses a quantity-based reservation rule rather than stock levels.
 
 Rerunning migrations skips journaled scripts and does not reset existing records. For subsequent changes after applying the scripts, add a new numbered script rather than editing an applied script.
+
+Earlier versions placed both services' tables in one database. Revised scripts do not move or remove existing data, and DbUp does not rerun already journaled scripts. For an existing installation, use fresh databases or plan a data migration explicitly before switching connections; do not delete existing databases or tables without reviewing them.
 
 SKUs use the format `ITEM-XXXXXX`, where each `X` is an ASCII digit. Duplicate SKUs in an order are rejected.
 
@@ -102,7 +107,7 @@ $env:ConnectionStrings__AzureServiceBus = 'Endpoint=sb://localhost;SharedAccessK
 For the inventory service, configure development user secrets. Replace the SQL password and port with your local values:
 
 ```powershell
-dotnet user-secrets set --project src\Orders.Inventory.Service\Orders.Inventory.Service.csproj "ConnectionStrings:InventoryDb" "Server=127.0.0.1,1433;Database=Orders;User Id=sa;Password=<local-password>;Encrypt=True;TrustServerCertificate=True"
+dotnet user-secrets set --project src\Orders.Inventory.Service\Orders.Inventory.Service.csproj "ConnectionStrings:InventoryDb" "Server=127.0.0.1,1433;Database=Inventory;User Id=sa;Password=<local-password>;Encrypt=True;TrustServerCertificate=True"
 dotnet user-secrets set --project src\Orders.Inventory.Service\Orders.Inventory.Service.csproj "ConnectionStrings:AzureServiceBus" "Endpoint=sb://localhost;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;"
 ```
 
@@ -121,7 +126,7 @@ In another configured session, start the API:
 dotnet run --project src\Orders.Api\Orders.Api.csproj --no-launch-profile --urls http://127.0.0.1:5187
 ```
 
-CAP creates its own tables under `cap_orders` and `cap_inventory`; the SQL login must have permission to create them. Application services do not run DbUp migrations. Both hosts require the emulator connection when starting. Application container definitions and automated startup ordering remain future work.
+CAP creates its own tables under `cap_orders` in the orders database and `cap_inventory` in the inventory database; the SQL login must have permission to create them. Application services do not run DbUp migrations. Both hosts require the emulator connection when starting. Application container definitions and automated startup ordering remain future work.
 
 Automated testing will be addressed later; dedicated migration tests are not required.
 

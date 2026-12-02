@@ -20,6 +20,19 @@ catch (ArgumentException)
     return 1;
 }
 
+var sqlPassword = Environment.GetEnvironmentVariable("Migrations__SqlPassword");
+if (sqlPassword is not null)
+{
+    if (string.IsNullOrWhiteSpace(sqlPassword))
+    {
+        Console.Error.WriteLine("Migrations__SqlPassword must not be empty when supplied.");
+        return 1;
+    }
+
+    connection.Password = sqlPassword;
+    connectionString = connection.ConnectionString;
+}
+
 if (string.IsNullOrWhiteSpace(connection.InitialCatalog) ||
     new[] { "master", "model", "msdb", "tempdb" }
         .Contains(connection.InitialCatalog, StringComparer.OrdinalIgnoreCase))

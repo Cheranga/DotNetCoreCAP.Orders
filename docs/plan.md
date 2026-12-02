@@ -85,6 +85,7 @@ Add only the supporting projects needed by the implementation:
 
 - [x] Create separate `orders` and `inventory` schemas in a shared SQL Server database.
 - [x] Use the shared `Orders.Migrations` DbUp runner for both services' scripts.
+- [x] Provide a Compose migration container that waits for SQL Server's health check, runs once, and exits.
 - [x] Add a migration journal and document script execution order.
 - [x] Align order models and tables with the simplified demo; retain GUID identifiers and `DateTimeOffset` timestamps.
 - [x] Replace stock-based inventory models and tables with reservation records.

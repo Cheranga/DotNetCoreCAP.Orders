@@ -24,6 +24,7 @@ The scope has changed to EF Core with DbUp and a reservation-based demo. Automat
 
 - [x] **T008** Create the shared SQL Server database and separate `orders` and `inventory` schemas.
 - [x] **T009** Configure the `Orders.Migrations` DbUp runner and migration journal.
+- [x] **T009A** Provide a Compose migration container that waits for SQL Server's health check, runs once, and exits.
 - [x] **T010** Align order and order-line tables with EF Core models, retaining only data needed for the revised demo.
 - [x] **T011** Implement consumer idempotency for the reservation-based inventory model and tables. Replaying a fulfilled event was consumed successfully without repeating reservations or publishing another outcome.
 - [x] **T012** Align DbUp scripts with the reservation-based design; stock seeding is no longer required.
@@ -98,7 +99,7 @@ retained for tracking and are not current implementation commitments.
 
 - [ ] **T049** Add Compose profiles or commands to start infrastructure, run migrations, and launch each application
   independently or together.
-- **T050** Removed from scope: health checks are not required for this exercise.
+- [x] **T050** Add a SQL Server health check for the migration container's startup dependency. Application health checks remain out of scope.
 - [ ] **T051** Document required local ports, development-only credentials, configuration variables, startup, logs, and
   shutdown.
 - [ ] **T052** Verify the complete local workflow with Docker Compose and Podman Compose, including SQL Server and Azure

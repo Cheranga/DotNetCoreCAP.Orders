@@ -72,7 +72,7 @@ The repository includes a Compose configuration for SQL Server and the Service B
 podman compose --env-file deploy\.env -f deploy\compose.yaml up -d
 ```
 
-Use `docker compose` instead if you have Docker. The configuration starts SQL Server before the emulator, but it does not wait for SQL Server readiness. The [local infrastructure guide](../deploy/README.md) includes ports, connection settings, and emulator readiness details. Podman has been used for the infrastructure in this project; Microsoft documents Docker as the emulator prerequisite.
+Use `docker compose` instead if you have Docker. SQL Server has a health check, and the migration container waits for it to pass, runs once, and exits. The emulator starts separately and checks its own SQL dependency. Check the migration container's exit status and logs before starting the application services. The [local infrastructure guide](../deploy/README.md) includes ports, connection settings, and emulator readiness details. Podman has been used for the infrastructure in this project; Microsoft documents Docker as the emulator prerequisite.
 
 The emulator uses SQL Server as an internal dependency, so you may notice emulator-created databases alongside the application database. Those are not the order and inventory tables.
 
@@ -84,7 +84,7 @@ For this emulator setup, the Compose configuration pre-creates the CAP topic and
 
 EF Core maps the application models and handles database access. DbUp runs the SQL scripts that create and change the schema. Keeping these responsibilities separate lets the article show the SQL explicitly while still using EF Core in the services.
 
-The DbUp runner applies three embedded scripts in order: one creates the service schemas, one creates the order tables, and one creates the reservation tables. It records completed scripts in `dbo.SchemaVersions` and runs each script in its own transaction. No stock seed data is needed.
+The DbUp runner applies three embedded scripts in order: one creates the service schemas, one creates the order tables, and one creates the reservation tables. It records completed scripts in `dbo.SchemaVersions` and runs each script in its own transaction. No stock seed data is needed. The Compose migration container waits for SQL Server to become healthy and can also be run independently; the application services do not run migrations themselves.
 
 Each service uses its own EF Core context and entity type configurations, while DbUp manages the schema. The order and reservation tables use `datetimeoffset` for timestamps. Reservations use an order ID and SKU as a composite key; each service also has a processed-event table. The inventory consumer records the event ID, any reservations, and the outgoing result in a single transaction, including for rejected orders that produce no reservations. The orders consumer applies a result only while the order is `Created`, so a later result cannot overwrite a terminal status. Replaying a fulfilled event locally was consumed without creating another reservation or publishing another outcome; further concurrency and failure scenarios remain to be verified.
 

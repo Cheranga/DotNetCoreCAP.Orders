@@ -4,12 +4,32 @@ services:
     environment:
       ACCEPT_EULA: ${ACCEPT_EULA:?Review and set ACCEPT_EULA=Y}
       MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Set a strong local-only SA password}
+      SQLCMDPASSWORD: ${MSSQL_SA_PASSWORD:?Set a strong local-only SA password}
+    healthcheck:
+      test: ["CMD", "/opt/mssql-tools18/bin/sqlcmd", "-S", "localhost", "-U", "sa", "-C", "-b", "-l", "3", "-Q", "SELECT 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
     ports:
       - "${SQLSERVER_HOST_PORT:-1433}:1433"
     networks:
       orders-local:
         aliases:
           - sqlserver
+
+  migrations:
+    build:
+      context: ..
+      dockerfile: src/Orders.Migrations/Dockerfile
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__Orders: "Server=sqlserver,1433;Database=Orders;User Id=sa;Encrypt=True;TrustServerCertificate=True"
+      Migrations__SqlPassword: ${MSSQL_SA_PASSWORD:?Set a strong local-only SA password}
+    networks:
+      - orders-local
 
   servicebus-emulator:
     image: mcr.microsoft.com/azure-messaging/servicebus-emulator:latest

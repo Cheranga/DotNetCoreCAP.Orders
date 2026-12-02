@@ -1,0 +1,12 @@
+*
+!Directory.Packages.props
+!src/
+src/*
+!src/Orders.Migrations/
+src/Orders.Migrations/*
+!src/Orders.Migrations/Orders.Migrations.csproj
+!src/Orders.Migrations/Program.cs
+!src/Orders.Migrations/Dockerfile
+!src/Orders.Migrations/Scripts/
+src/Orders.Migrations/Scripts/*
+!src/Orders.Migrations/Scripts/*.sql

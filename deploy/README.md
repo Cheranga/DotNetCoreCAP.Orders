@@ -48,15 +48,23 @@ Or with Podman:
 podman compose --env-file deploy/.env -f deploy/compose.yaml up -d
 ```
 
-Compose starts SQL Server before the emulator but does not wait for SQL Server to be ready. The emulator waits and checks its SQL dependency during startup; check emulator readiness at `http://localhost:5300/health` before connecting. Stop the local stack with the corresponding `compose ... down` command.
+SQL Server's health check runs a query with `sqlcmd`, using `SQLCMDPASSWORD` set to the same value as `MSSQL_SA_PASSWORD`. Compose starts SQL Server before the emulator without waiting for health; the emulator checks its own SQL dependency during startup. Check emulator readiness at `http://localhost:5300/health` before connecting. Stop the local stack with the corresponding `compose ... down` command.
 
 ## Database Migrations
 
 The current scripts describe the reservation-based demo. Each service uses its own EF Core context and CAP storage schema in the shared database.
 
-Start SQL Server first, then run migrations **before starting either application**. The runner is a separate command; the applications do not apply migrations on startup. It requires permission to create the target database if it does not exist and to create schemas, tables, and indexes.
+Run migrations **before starting either application**. Compose starts the migration container during normal startup after SQL Server becomes healthy; it runs once and exits. The applications do not apply migrations on startup. The runner requires permission to create the target database if it does not exist and to create schemas, tables, and indexes.
 
-Set `ConnectionStrings__Orders` in your shell to the shared database connection string using your local SQL Server password and port, then run:
+To run the migration container, use the following command. Compose starts SQL Server if needed and waits for its health check to pass; it supplies the connection settings for the `Orders` database and the SQL Server password from `deploy/.env`:
+
+```powershell
+podman compose --env-file deploy/.env -f deploy/compose.yaml run --build --rm migrations
+```
+
+Use `docker compose` instead if you have Docker. The command above can also run migrations independently of normal startup. If SQL Server fails its health check or migrations fail, the command exits nonzero. The runner adds the separately supplied password using `SqlConnectionStringBuilder`, which handles special characters in the password. The SQL login must have permission to create the target database and its objects. When using `compose up -d`, check the migration container's exit status and logs before starting the applications; detached startup does not report migration completion.
+
+Alternatively, run the migration application on the host. Set `ConnectionStrings__Orders` using the host port and local SQL Server password, then run:
 
 ```powershell
 # Replace <local-password> and the port with your local values.

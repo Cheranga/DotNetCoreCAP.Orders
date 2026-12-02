@@ -25,7 +25,7 @@ builder.Services.AddCap(options =>
         bus.ConnectionString = broker;
         bus.TopicPath = "order-status";
         bus.AutoProvision = false;
-        bus.ConfigureCustomProducer<OrderSubmitted>(producer => producer.UseTopic("accepted-orders"));
+        bus.ConfigureCustomProducer<OrderSubmitted>(producer => producer.UseTopic("inventory-work"));
     });
 });
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));

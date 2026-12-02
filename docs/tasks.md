@@ -3,7 +3,7 @@
 Track work by task ID. Mark a task complete only after its stated outcome is implemented and verified. Task sections
 roughly follow implementation dependencies, but incomplete verification does not prevent independent work from proceeding.
 
-The scope has changed to EF Core with DbUp, separate service databases, and a reservation-based demo. Automated testing is deferred. Basic order and inventory flows and a duplicate fulfilled-event delivery were exercised before the database split; end-to-end verification with separate databases, failure paths, and concurrency remain.
+The scope has changed to EF Core with DbUp, separate service databases, and simulated stock availability. Focused decision and status-transition tests are included; broader automated testing is deferred. Basic order and inventory flows and a duplicate fulfilled-event delivery were exercised before the database split; end-to-end verification of the new replenishment flow, failure paths, and concurrency remain.
 
 ## 1. Solution Foundation
 
@@ -15,8 +15,8 @@ The scope has changed to EF Core with DbUp, separate service databases, and a re
 - [x] **T004** Define configuration keys and local service ports for SQL Server and the Azure Service Bus emulator; keep
   credentials out of tracked configuration.
 - [ ] **T005** Configure the Azure Service Bus emulator for CAP with pre-created topics, subscriptions, and rules and
-  `AutoProvision = false`; document container and Testcontainers constraints. Emulator startup reported both topics
-  and their configured filters; the new two-topic setup still requires effective-rule and end-to-end verification.
+  `AutoProvision = false`; document container and Testcontainers constraints. The updated topology requires an emulator
+  restart and effective-rule and end-to-end verification.
 - [x] **T006** Add container and Compose configuration for SQL Server and the Azure Service Bus emulator.
 - [x] **T007** Add development-only environment configuration examples and ignore any local secret or override files.
 
@@ -43,7 +43,7 @@ The scope has changed to EF Core with DbUp, separate service databases, and a re
 
 ## 3. Shared Contracts and CAP Configuration
 
-- [x] **T015** Define `OrderSubmitted`, `OrderFulfilled`, and `OrderRejected` contracts in the `V1` namespace.
+- [x] **T015** Define `OrderSubmitted`, `OrderAwaitingStock`, `OrderFulfilled`, and `OrderRejected` contracts in the `V1` namespace.
   CAP event names match the contract type names for custom producer routing and are not independently versioned.
 - [x] **T016** Configure CAP SQL Server storage for each service using its own database and service-appropriate
   schema/table settings.
@@ -81,22 +81,23 @@ The scope has changed to EF Core with DbUp, separate service databases, and a re
 - [ ] **T033** Validate event contents and ensure redelivery cannot create duplicate reservations or repeat business
   effects. Implemented; rejected-event replay, concurrent redelivery, and failure-path verification remain.
 - [x] **T034** Apply the demo rule to the entire order before creating reservations: reject if any quantity exceeds 10.
-- [ ] **T035** Fulfill an order when every quantity is at most 10; record all reservations in one transaction.
+- [ ] **T035** Fulfill an order when every quantity is at most 10 and simulated stock is available; record all reservations in one transaction.
 - [x] **T036** Reject the whole order when any quantity exceeds 10; do not create successful reservations for other
   items.
-- [ ] **T037** Publish `OrderFulfilled` or `OrderRejected` reliably after inventory processing, with an explicit
-  rejection reason.
+- [ ] **T037** Publish `OrderAwaitingStock`, `OrderFulfilled`, or `OrderRejected` reliably after inventory processing, with an explicit rejection reason.
+- [ ] **T037A** Publish an internal replenishment event for simulated shortages and log it from a separate CAP group;
+  no real stock order or automatic resumption is performed. Implemented; end-to-end verification remains.
 - [ ] **T038** Implement order-service consumers that update status and final timestamps idempotently.
 - [ ] **T039** Enforce valid status transitions so repeated or conflicting terminal events cannot overwrite a completed
   order outcome.
 
-## 6. Testing (Deferred)
+## 6. Testing
 
-Automated testing will be discussed later; dedicated DbUp migration tests are not required. The following IDs are
+Focused unit tests cover inventory decisions and order-status transitions. Broader automated testing will be discussed later; dedicated DbUp migration tests are not required. The following IDs are
 retained for tracking and are not current implementation commitments.
 
 - **T040–T046, T048** Deferred: decide future automated unit, persistence, HTTP, and messaging test scope later.
-- [ ] **T047** Manually verify end-to-end publish, consume, reservation/rejection, status synchronization, and
+- [ ] **T047** Manually verify end-to-end publish, consume, reservation/rejection, simulated replenishment, status synchronization, and
   duplicate-delivery handling.
 
 ## 7. Local Run Experience
@@ -122,9 +123,9 @@ until the relevant sections are complete, verified, and publication-ready.
   handling.
 - [ ] **T056** Include reproducible local run and manual demonstration instructions, plus demo limitations and future
   enhancements.
-- [ ] **T057** Build the full solution and verify the agreed local demo scenarios; automated testing is deferred.
-- [ ] **T058** Perform a final acceptance check: local services communicate through CAP, qualifying orders create
-  reservations, orders containing a quantity above 10 are rejected without successful reservations, status lookup
-  reports the final outcome, and duplicate events create no repeated business effects.
+- [ ] **T057** Build the full solution and verify the agreed local demo scenarios; broader automated testing is deferred.
+- [ ] **T058** Perform a final acceptance check: local services communicate through CAP, eligible orders create
+  reservations when stock is available, simulated shortages generate a replenishment log and waiting status,
+  orders containing a quantity above 10 are rejected without successful reservations, and duplicate events create no repeated business effects.
 - [ ] **T059** Review the README and documentation links so a reader can find requirements, this task list, local setup
   instructions, and the companion article.

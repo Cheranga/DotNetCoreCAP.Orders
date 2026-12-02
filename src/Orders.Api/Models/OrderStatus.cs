@@ -6,6 +6,9 @@ public enum OrderStatus
     /// <summary>The order is awaiting inventory processing.</summary>
     Created,
 
+    /// <summary>The order is waiting for stock replenishment.</summary>
+    AwaitingStock,
+
     /// <summary>The order was fulfilled.</summary>
     Fulfilled,
 

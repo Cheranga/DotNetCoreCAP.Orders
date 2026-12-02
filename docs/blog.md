@@ -13,27 +13,29 @@ This is a focused learning project, not a production-ready commerce platform. Th
 ## The demo in one minute
 
 - The **Orders API** accepts orders and reports their status.
-- The **Inventory service** reserves an order if every line has a quantity of 10 or less. If any line exceeds 10, it rejects the entire order.
+- The **Inventory service** rejects an order if any line exceeds 10. Otherwise it randomly simulates stock availability and either reserves the order or requests simulated replenishment.
 - **DotNetCore.CAP** persists outgoing messages with application data and delivers them through the broker.
 - **SQL Server** stores each service’s data in a separate database.
 - **DbUp** applies each service’s SQL scripts; EF Core handles application data access.
 - The **Azure Service Bus emulator** provides a local message broker.
 
-Orders accept quantities from 1 to 100. So quantity 11 is a valid request, but inventory rejects it asynchronously. An order starts as `Created` and later becomes `Fulfilled` or `Rejected`.
+Orders accept quantities from 1 to 100. So quantity 11 is a valid request, but inventory rejects it asynchronously. An order starts as `Created` and later becomes `Fulfilled`, `Rejected`, or `AwaitingStock`. The simulated replenishment only logs a request, so waiting orders stay in that state.
 
 ```mermaid
 flowchart LR
     Client -->|POST /orders| API[Orders API]
-    API -->|OrderSubmitted| Accepted[accepted-orders topic]
-    Accepted --> Inventory[Inventory service]
-    Inventory -->|OrderFulfilled / OrderRejected| Status[order-status topic]
+    API -->|OrderSubmitted| Work[inventory-work topic]
+    Work --> Inventory[Inventory order handler]
+    Inventory -->|StockReplenishmentRequested| Work
+    Work --> Replenishment[Replenishment handler]
+    Inventory -->|OrderAwaitingStock / OrderFulfilled / OrderRejected| Status[order-status topic]
     Status --> API
     Client -->|GET /orders/id| API
     API --> OrdersDB[(Orders database)]
     Inventory --> InventoryDB[(Inventory database)]
 ```
 
-The client may see `Created` immediately after submitting an order. Inventory processing and the final status update happen later.
+The client may see `Created` immediately after submitting an order. Inventory processing and subsequent status updates happen later.
 
 ## The important problem: two writes, one outcome
 
@@ -83,42 +85,51 @@ CAP creates its own `Published` and `Received` storage tables under the configur
 
 The Orders API validates the request, saves the order, then publishes `OrderSubmitted` through CAP in the same CAP-enabled transaction.
 
-The Inventory service validates the event again at its boundary. It records the event ID in its processed-event table, then applies the all-or-nothing quantity rule:
+The Inventory service validates the event again at its boundary. It records the event ID in its processed-event table, then makes an all-or-nothing decision:
 
 - If any quantity exceeds 10, publish `OrderRejected`; create no reservations.
-- Otherwise, record all reservations and publish `OrderFulfilled`.
+- Otherwise, randomly simulate availability. If available, record all reservations and publish `OrderFulfilled`.
+- If unavailable, publish an internal `StockReplenishmentRequested` and an `OrderAwaitingStock` integration event. No reservations are created.
 
 The processed-event record, reservation writes, and outgoing outcome are handled together in a CAP-enabled transaction. The event ID is a primary key: if inserting it fails because it already exists, the handler rolls back and checks the processed-event table before acknowledging the duplicate. One fulfilled-event replay was exercised before the database split; rejected-event replay, concurrency, and further failure cases remain to be verified.
 
-Finally, the Orders API handles the outcome. It updates an order only when the current status is `Created`, so a later result cannot replace a terminal status.
+The internal replenishment handler logs the requested items; it does not place an order or resume the waiting order. Delivery can be repeated, so duplicate log entries are possible. The Orders API applies a waiting update only to `Created` orders and terminal updates to `Created` or `AwaitingStock`, so a late waiting event cannot replace a terminal status.
 
 ```mermaid
 sequenceDiagram
     participant Client
     participant API as Orders API
     participant ODB as Orders DB
-    participant Accepted as accepted-orders topic
+    participant Work as inventory-work topic
     participant Inventory
     participant IDB as Inventory DB
+    participant Stock as Replenishment handler
     participant Status as order-status topic
 
     Client->>API: POST /orders
     API->>ODB: Save Created order and outbox event
     API->>ODB: Commit transaction
     API-->>Client: 201 Created
-    ODB-->>Accepted: CAP delivers OrderSubmitted after commit
-    Accepted->>Inventory: OrderSubmitted
+    ODB-->>Work: CAP delivers OrderSubmitted after commit
+    Work->>Inventory: OrderSubmitted
     Inventory->>IDB: Begin transaction
     Inventory->>IDB: Record event ID
     alt Any item quantity > 10
         Inventory->>IDB: Store OrderRejected in outbox
-    else Every quantity <= 10
+    else Stock simulated as available
         Inventory->>IDB: Save reservations and OrderFulfilled in outbox
+    else Stock simulated as unavailable
+        Inventory->>IDB: Store replenishment request and OrderAwaitingStock in outbox
     end
     Inventory->>IDB: Commit transaction
+    opt Stock simulated as unavailable
+        IDB-->>Work: CAP delivers StockReplenishmentRequested
+        Work->>Stock: StockReplenishmentRequested
+        Stock->>Stock: Log simulated stock order
+    end
     IDB-->>Status: CAP delivers outcome after commit
     Status->>API: Inventory outcome
-    API->>ODB: Update only if status is Created
+    API->>ODB: Update if transition is allowed
     Client->>API: GET /orders/{orderId}
     API-->>Client: Current order status
 ```
@@ -142,33 +153,35 @@ await transaction.CommitAsync(cancellationToken);
 
 The SQL Server EF Core provider generates the order's sequential GUID on the client. The event is constructed after saving, and its own event ID is distinct from the order ID. The explicit commit makes the order and CAP's outgoing message durable together. The endpoint returns `201 Created` with a location for the order; that response is not a guarantee that inventory has finished.
 
-The shared contracts live in a `V1` namespace. Their CAP event names are `OrderSubmitted`, `OrderFulfilled`, and `OrderRejected`: each name matches its .NET contract type, as required by CAP's custom producer mapping. The names themselves do not include a version, and renaming a type changes its wire name. The `.v1` suffix on the consumer-group subscription names is separate from contract versioning.
+The shared contracts live in a `V1` namespace. Their CAP event names are `OrderSubmitted`, `OrderAwaitingStock`, `OrderFulfilled`, and `OrderRejected`: each name matches its .NET contract type, as required by CAP's custom producer mapping. The names themselves do not include a version, and renaming a type changes its wire name. The `.v1` suffix on the consumer-group subscription names is separate from contract versioning.
 
-### Two topics, three events
+### Two topics and an internal consumer
 
-The Orders API publishes `OrderSubmitted` to `accepted-orders`. Inventory consumes it there and publishes either `OrderFulfilled` or `OrderRejected` to `order-status`, where the API consumes the outcome.
+The Orders API publishes `OrderSubmitted` to `inventory-work`. Inventory consumes it there and publishes `OrderAwaitingStock`, `OrderFulfilled`, or `OrderRejected` to `order-status`, where the API consumes the outcome. On a shortage, the Inventory host also publishes `StockReplenishmentRequested` to `inventory-work` for its separate `stock-ordering` group.
 
 Each service sets CAP's `TopicPath` to its **incoming** topic. A custom producer selects a different **outgoing** topic:
 
 ```csharp
 // Orders API: listen for inventory outcomes and publish submissions.
 bus.TopicPath = "order-status";
-bus.ConfigureCustomProducer<OrderSubmitted>(producer => producer.UseTopic("accepted-orders"));
+bus.ConfigureCustomProducer<OrderSubmitted>(producer => producer.UseTopic("inventory-work"));
 
 // Inventory service: listen for submissions and publish outcomes.
-bus.TopicPath = "accepted-orders";
+bus.TopicPath = "inventory-work";
 bus.ConfigureCustomProducer<OrderFulfilled>(producer => producer.UseTopic("order-status"));
 bus.ConfigureCustomProducer<OrderRejected>(producer => producer.UseTopic("order-status"));
+bus.ConfigureCustomProducer<OrderAwaitingStock>(producer => producer.UseTopic("order-status"));
 ```
 
-These are snippets from the two services' separate CAP configurations, not one shared configuration. CAP still stores the outgoing message in its outbox and delivers it after commit. If a published event name has no matching custom producer, CAP falls back to the service's `TopicPath`, so each new outgoing event needs a matching producer configuration.
+These are snippets from the two services' separate CAP configurations, not one shared configuration. CAP still stores the outgoing message in its outbox and delivers it after commit. If a published event name has no matching custom producer, CAP falls back to the service's `TopicPath`. The internal replenishment event uses that default; an event sent to a different topic needs an explicit producer configuration.
 
 The emulator pre-creates subscriptions and correlation rules. CAP sets the Service Bus message Subject to the event name; each rule matches that Subject:
 
 | Topic | Subscription | Matching events |
 |---|---|---|
-| `accepted-orders` | `orders-inventory-service.v1` | `OrderSubmitted` |
-| `order-status` | `orders-api.v1` | `OrderFulfilled`, `OrderRejected` |
+| `inventory-work` | `orders-inventory-service.v1` | `OrderSubmitted` |
+| `inventory-work` | `stock-ordering.v1` | `StockReplenishmentRequested` |
+| `order-status` | `orders-api.v1` | `OrderAwaitingStock`, `OrderFulfilled`, `OrderRejected` |
 
 The broker rule selects the subscription; CAP then selects the handler. With `AutoProvision = false`, CAP does not create or update these rules. See the [local infrastructure guide](../deploy/README.md) for setup and migration considerations.
 
@@ -255,11 +268,11 @@ $order = Invoke-RestMethod -Method Post `
 Invoke-RestMethod -Uri "http://127.0.0.1:5187/orders/$($order.id)"
 ```
 
-The order may initially be `Created`; repeat the lookup after inventory processes it. Submit a new order with quantity `11` to see the asynchronous rejection and its reason. The demo has no client submission idempotency key, so repeating the POST creates another order. Consumer idempotency addresses a different problem: redelivery of the *same event*, rather than a client submitting a second order.
+The order may initially be `Created`; repeat the lookup after inventory processes it. A quantity of `2` can lead to `Fulfilled` or `AwaitingStock` because availability is random. For a waiting order, inspect the Inventory logs for the simulated replenishment request. Submit a new order with quantity `11` to see the asynchronous rejection and its reason. The demo has no client submission idempotency key, so repeating the POST creates another order. Consumer idempotency addresses a different problem: redelivery of the *same event*, rather than a client submitting a second order.
 
 ## What this demo deliberately leaves out
 
-This is a local learning project, not a production design. The quantity rule does not model real stock or concurrent allocation. The API is anonymous, client-request idempotency is out of scope, and the Azure Service Bus emulator is for development and testing rather than durable production messaging. Automated tests have been deferred; separate-database end-to-end verification, rollback, failure-path, and concurrency checks remain.
+This is a local learning project, not a production design. Availability is random and does not model real stock or concurrent allocation. Replenishment only writes a log and does not resume waiting orders. The API is anonymous, client-request idempotency is out of scope, and the Azure Service Bus emulator is for development and testing rather than durable production messaging. Focused decision tests exist; separate-database end-to-end verification, rollback, failure-path, and concurrency checks remain.
 
 Those limitations are useful discussion points, too. A production system would need to revisit authentication, real inventory concurrency, deployment, observability, retry and dead-letter policy, and automated testing.
 

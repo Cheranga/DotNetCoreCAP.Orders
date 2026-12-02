@@ -13,7 +13,7 @@ namespace Orders.Inventory.Service.Messaging;
 /// <param name="publisher">The CAP publisher.</param>
 public sealed class OrderSubmittedSubscriber(InventoryDbContext db, ICapPublisher publisher) : ICapSubscribe
 {
-    /// <summary>Reserves all items or rejects the whole order.</summary>
+    /// <summary>Reserves, rejects, or requests simulated replenishment for the whole order.</summary>
     /// <param name="message">The submitted order event.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     [CapSubscribe(OrderEventNames.Submitted)]
@@ -47,19 +47,40 @@ public sealed class OrderSubmittedSubscriber(InventoryDbContext db, ICapPublishe
             throw;
         }
 
-        if (message.Items.Any(x => x.Quantity > 10))
+        var outcome = InventoryDecision.Decide(message.Items, Random.Shared.Next(2) == 1);
+        await (outcome switch
         {
-            var rejected = new OrderRejected(Guid.NewGuid(), message.OrderId, "An item quantity exceeds 10.");
-            await publisher.PublishAsync(OrderEventNames.Rejected, rejected, cancellationToken: cancellationToken);
-        }
-        else
-        {
-            var now = DateTimeOffset.UtcNow;
-            db.Reservations.AddRange(message.Items.Select(x => new Reservation(message.OrderId, x.Sku, x.Quantity, now)));
-            await db.SaveChangesAsync(cancellationToken);
-            await publisher.PublishAsync(OrderEventNames.Fulfilled,
-                new OrderFulfilled(Guid.NewGuid(), message.OrderId), cancellationToken: cancellationToken);
-        }
+            InventoryOutcome.Rejected => RejectAsync(message, cancellationToken),
+            InventoryOutcome.AwaitingStock => RequestReplenishmentAsync(message, cancellationToken),
+            InventoryOutcome.Fulfilled => FulfillAsync(message, cancellationToken),
+            _ => throw new InvalidOperationException($"Unexpected inventory outcome: {outcome}.")
+        });
         await transaction.CommitAsync(cancellationToken);
+    }
+
+    /// <summary>Publishes a rejection for an order exceeding the quantity limit.</summary>
+    private Task RejectAsync(OrderSubmitted message, CancellationToken cancellationToken) =>
+        publisher.PublishAsync(OrderEventNames.Rejected,
+            new OrderRejected(Guid.NewGuid(), message.OrderId, "An item quantity exceeds 10."),
+            cancellationToken: cancellationToken);
+
+    /// <summary>Publishes the internal replenishment request and the waiting status.</summary>
+    private async Task RequestReplenishmentAsync(OrderSubmitted message, CancellationToken cancellationToken)
+    {
+        await publisher.PublishAsync(nameof(StockReplenishmentRequested),
+            new StockReplenishmentRequested(Guid.NewGuid(), message.OrderId, message.Items),
+            cancellationToken: cancellationToken);
+        await publisher.PublishAsync(OrderEventNames.AwaitingStock,
+            new OrderAwaitingStock(Guid.NewGuid(), message.OrderId), cancellationToken: cancellationToken);
+    }
+
+    /// <summary>Records reservations and publishes the fulfillment outcome.</summary>
+    private async Task FulfillAsync(OrderSubmitted message, CancellationToken cancellationToken)
+    {
+        var now = DateTimeOffset.UtcNow;
+        db.Reservations.AddRange(message.Items.Select(x => new Reservation(message.OrderId, x.Sku, x.Quantity, now)));
+        await db.SaveChangesAsync(cancellationToken);
+        await publisher.PublishAsync(OrderEventNames.Fulfilled,
+            new OrderFulfilled(Guid.NewGuid(), message.OrderId), cancellationToken: cancellationToken);
     }
 }

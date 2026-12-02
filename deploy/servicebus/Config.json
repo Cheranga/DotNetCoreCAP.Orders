@@ -6,7 +6,7 @@
         "Queues": [],
         "Topics": [
           {
-            "Name": "accepted-orders",
+            "Name": "inventory-work",
             "Properties": {
               "DefaultMessageTimeToLive": "PT1H",
               "DuplicateDetectionHistoryTimeWindow": "PT20S",
@@ -33,6 +33,27 @@
                     }
                   }
                 ]
+              },
+              {
+                "Name": "stock-ordering.v1",
+                "Properties": {
+                  "DeadLetteringOnMessageExpiration": false,
+                  "DefaultMessageTimeToLive": "PT1H",
+                  "LockDuration": "PT1M",
+                  "MaxDeliveryCount": 10,
+                  "ForwardDeadLetteredMessagesTo": "",
+                  "ForwardTo": "",
+                  "RequiresSession": false
+                },
+                "Rules": [
+                  {
+                    "Name": "StockReplenishmentRequested",
+                    "Properties": {
+                      "FilterType": "Correlation",
+                      "CorrelationFilter": { "Label": "StockReplenishmentRequested" }
+                    }
+                  }
+                ]
               }
             ]
           },
@@ -56,6 +77,13 @@
                   "RequiresSession": false
                 },
                 "Rules": [
+                  {
+                    "Name": "OrderAwaitingStock",
+                    "Properties": {
+                      "FilterType": "Correlation",
+                      "CorrelationFilter": { "Label": "OrderAwaitingStock" }
+                    }
+                  },
                   {
                     "Name": "OrderFulfilled",
                     "Properties": {

@@ -11,6 +11,9 @@ public static class OrderEventNames
 
     /// <summary>Inventory rejected an order.</summary>
     public const string Rejected = nameof(OrderRejected);
+
+    /// <summary>An order is waiting for stock replenishment.</summary>
+    public const string AwaitingStock = nameof(OrderAwaitingStock);
 }
 
 /// <summary>One SKU and quantity in an order event.</summary>
@@ -38,3 +41,8 @@ public sealed record OrderFulfilled(Guid EventId, Guid OrderId);
 /// <param name="OrderId">The order identifier.</param>
 /// <param name="Reason">The reason the order was rejected.</param>
 public sealed record OrderRejected(Guid EventId, Guid OrderId, string Reason);
+
+/// <summary>Reports that an order is waiting for stock.</summary>
+/// <param name="EventId">The stable event identifier.</param>
+/// <param name="OrderId">The order identifier.</param>
+public sealed record OrderAwaitingStock(Guid EventId, Guid OrderId);

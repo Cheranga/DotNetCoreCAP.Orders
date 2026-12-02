@@ -10,9 +10,11 @@ The implementation will demonstrate reliable event-driven communication with CAP
 
 - Order lifecycle:
   - `Created`
+  - `AwaitingStock`
   - `Fulfilled`
   - `Rejected`
 - Inventory records reservations instead of tracking stock. If any item quantity exceeds 10, the complete order is rejected without successful reservations.
+- Otherwise, random simulated availability either permits reservation or publishes a replenishment request and marks the order `AwaitingStock`. Replenishment only logs the request; waiting orders are not resumed.
 - The Order Management API exposes:
   - `POST /orders`
   - `GET /orders/{orderId}`
@@ -33,7 +35,7 @@ The implementation will demonstrate reliable event-driven communication with CAP
 - APIs are anonymous for the local demo.
 - Client-provided idempotency keys are out of scope.
 - CAP event handlers de-duplicate repeated delivery.
-- Automated testing is deferred; dedicated migration tests are not required.
+- Focused decision and status-transition tests are included; broader automated testing is deferred and dedicated migration tests are not required.
 - Local container configuration uses connection strings supplied outside source control.
 - Azure deployment and Managed Identity configuration are out of scope; the solution is local-only.
 - Delivery includes:
@@ -52,7 +54,7 @@ The solution already contains these projects:
 - `src/Orders.Inventory.Service`
   - Inventory processing service, CAP event consumer, and inventory persistence
 - `tests/Orders.Tests`
-  - Existing test project; future automated testing scope is deferred
+  - Focused inventory decision and status-transition tests; broader automated testing scope is deferred
 
 All existing solution projects target .NET 10.
 
@@ -107,7 +109,7 @@ Add only the supporting projects needed by the implementation:
 - [x] Use Azure Service Bus as CAP's message transport.
 - [ ] Store CAP outbox records in the SQL Server database.
 - [x] Configure CAP's broker connection for local emulator usage.
-- [ ] Preconfigure `accepted-orders` and `order-status` with consumer-group subscriptions and event-name correlation rules; set CAP `AutoProvision` to `false` because its management client does not target the emulator's non-default management port. Emulator startup reported both topics and configured filters; end-to-end routing and effective rules still need verification.
+- [ ] Preconfigure `inventory-work` and `order-status` with consumer-group subscriptions and event-name correlation rules; set CAP `AutoProvision` to `false` because its management client does not target the emulator's non-default management port. The updated topology needs an emulator restart and end-to-end routing verification.
 - [x] Define local emulator and SQL Server settings through environment variables; do not add cloud authentication.
 - [ ] Keep secrets out of source control and use environment variables or secret managers.
 - [x] Define CAP event names matching the contract type names for custom producer routing, and keep the contracts in a versioned namespace. The wire names themselves are not versioned.
@@ -140,7 +142,8 @@ Add only the supporting projects needed by the implementation:
 - [x] Implement transactional processed-event handling for duplicate delivery; replay of one fulfilled event was exercised against the emulator.
 - [ ] Validate that the event's order ID and lines are well formed.
 - [x] Reject the entire order if any item quantity exceeds 10; do not create successful reservations for other items.
-- [ ] Record reservations for all items of an accepted order in a transaction.
+- [ ] Record reservations for all items when simulated stock is available in a transaction.
+- [ ] Publish and consume a simulated internal replenishment request and publish `OrderAwaitingStock` when stock is unavailable. Implemented; end-to-end verification remains.
 - [ ] Publish `OrderFulfilled` after reservations succeed.
 - [ ] Publish `OrderRejected` with a reason when the demo rule rejects the order.
 - [ ] Verify repeated event delivery does not duplicate reservations or status changes, including rejected-event replay, concurrent redelivery, and failure paths.
@@ -148,16 +151,16 @@ Add only the supporting projects needed by the implementation:
 
 ## 6. Implement Status Synchronization
 
-- [ ] Subscribe to `OrderFulfilled` and `OrderRejected` in the Order Management API.
+- [ ] Subscribe to `OrderAwaitingStock`, `OrderFulfilled`, and `OrderRejected` in the Order Management API.
 - [ ] Update the order status atomically.
-- [ ] Apply a status update only when the current status is `Created`; once an order is `Fulfilled` or `Rejected`, further status events are acknowledged without changing the stored outcome.
+- [ ] Apply `AwaitingStock` only from `Created`, and terminal outcomes from `Created` or `AwaitingStock`; terminal statuses are never overwritten.
 - [ ] Maintain timestamps for creation and final status.
 - [ ] Keep `Created` as the initial status before fulfillment or rejection is known.
 
 ## 7. Verification and Testing
 
-Automated test scope is deferred for later discussion; dedicated DbUp migration tests are not required.
-Until then, verify the local demo manually, including successful reservations, whole-order rejection,
+Focused tests cover the inventory decision and status transitions; broader automated testing is deferred and dedicated DbUp migration tests are not required.
+Verify the local demo manually, including simulated replenishment, successful reservations, whole-order rejection,
 status updates, and repeated event delivery without duplicate business effects.
 
 ## 8. Local Operations
@@ -194,10 +197,11 @@ Maintain the draft in `docs/blog.md` as implementation progresses, replacing pla
 - [ ] Both applications start independently.
 - [ ] DbUp creates the required schemas and tables repeatably.
 - [ ] `POST /orders` creates an order and publishes `OrderSubmitted` reliably.
-- [ ] An order with every quantity at most 10 is fulfilled and reservations are recorded atomically.
+- [ ] An order with every quantity at most 10 is fulfilled when simulated stock is available, with reservations recorded atomically.
+- [ ] An order with simulated insufficient stock is marked `AwaitingStock`, and the internal subscriber logs the replenishment request without placing a real stock order.
 - [ ] An order with any quantity above 10 is rejected without successful reservations for its other items.
-- [ ] `GET /orders/{orderId}` reports `Created`, `Fulfilled`, or `Rejected`.
+- [ ] `GET /orders/{orderId}` reports `Created`, `AwaitingStock`, `Fulfilled`, or `Rejected`.
 - [ ] Repeated event delivery does not duplicate business effects; client submission idempotency is out of scope.
-- [ ] The local demo scenarios are verified manually; automated testing will be decided later.
+- [ ] The local demo scenarios are verified manually; broader automated testing will be decided later.
 - [ ] The local stack runs through Podman or Docker Compose.
 - [ ] The companion blog article contains all required implementation sections.

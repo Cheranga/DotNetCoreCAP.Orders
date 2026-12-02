@@ -19,6 +19,7 @@ var broker = builder.Configuration.GetConnectionString("AzureServiceBus")
 
 builder.Services.AddDbContext<InventoryDbContext>(options => options.UseSqlServer(connectionString));
 builder.Services.AddScoped<OrderSubmittedSubscriber>();
+builder.Services.AddScoped<StockReplenishmentSubscriber>();
 builder.Services.AddCap(options =>
 {
     options.DefaultGroupName = "orders-inventory-service";
@@ -30,10 +31,11 @@ builder.Services.AddCap(options =>
     options.UseAzureServiceBus(bus =>
     {
         bus.ConnectionString = broker;
-        bus.TopicPath = "accepted-orders";
+        bus.TopicPath = "inventory-work";
         bus.AutoProvision = false;
         bus.ConfigureCustomProducer<OrderFulfilled>(producer => producer.UseTopic("order-status"));
         bus.ConfigureCustomProducer<OrderRejected>(producer => producer.UseTopic("order-status"));
+        bus.ConfigureCustomProducer<OrderAwaitingStock>(producer => producer.UseTopic("order-status"));
     });
 });
 await builder.Build().RunAsync();

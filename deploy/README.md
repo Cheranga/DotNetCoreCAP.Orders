@@ -34,14 +34,15 @@ CAP's Azure Service Bus provider uses `Azure.Messaging.ServiceBus` 7.20.1, the S
 
 | Topic | Subscription | Event names |
 | --- | --- | --- |
-| `accepted-orders` | `orders-inventory-service.v1` | `OrderSubmitted` |
-| `order-status` | `orders-api.v1` | `OrderFulfilled`, `OrderRejected` |
+| `inventory-work` | `orders-inventory-service.v1` | `OrderSubmitted` |
+| `inventory-work` | `stock-ordering.v1` | `StockReplenishmentRequested` |
+| `order-status` | `orders-api.v1` | `OrderAwaitingStock`, `OrderFulfilled`, `OrderRejected` |
 
 CAP appends `.v1` to consumer group names; keep the base group names in code aligned with these configured subscriptions. The emulator's `Label` rule field matches the Service Bus Subject. CAP's `TopicPath` specifies the topic each service consumes from; its custom producers route outgoing events to the other topic. The producer's generic type name must exactly match the published CAP event name, so the shared event name constants use `nameof` their contract types. Renaming a contract type therefore changes its wire name and requires a coordinated migration.
 
-CAP falls back to `TopicPath` when an event name has no matching custom producer. Add an explicit producer mapping for each new outgoing event and a corresponding subscription rule. Verify the effective broker rules do not include a catch-all `$Default` rule; otherwise nonmatching messages can still reach the subscription.
+CAP falls back to `TopicPath` when an event name has no matching custom producer. Internal `StockReplenishmentRequested` deliberately uses this default; events for another topic need an explicit producer mapping. Add a corresponding subscription rule for each event. Verify the effective broker rules do not include a catch-all `$Default` rule; otherwise nonmatching messages can still reach the subscription.
 
-This replaces the previous `cap` topic and the `orders.submitted.v1`, `orders.fulfilled.v1`, and `orders.rejected.v1` wire names. For an existing deployment, drain or explicitly migrate pending CAP outbox records and broker messages before switching producers and consumers; the new handlers and rules do not consume the old names. Coordinate external consumers too. The emulator loses its entities and messages on restart, so inspect pending messages before recreating it with the updated configuration. In Azure, either provision matching topics, subscriptions and rules externally with `AutoProvision = false`, or let CAP manage them; CAP may remove rules that do not match its subscriber configuration.
+This replaces the previous `accepted-orders` topic, and earlier versions used a `cap` topic and the `orders.submitted.v1`, `orders.fulfilled.v1`, and `orders.rejected.v1` wire names. For an existing deployment, drain or explicitly migrate pending CAP outbox records and broker messages before switching producers and consumers; the new handlers and rules do not consume the old names. Coordinate external consumers too. The emulator loses its entities and messages on restart, so inspect pending messages before recreating it with the updated configuration. In Azure, either provision matching topics, subscriptions and rules externally with `AutoProvision = false`, or let CAP manage them; CAP may remove rules that do not match its subscriber configuration.
 
 The emulator is a development/test-only service. It does not preserve broker entities or messages when its container restarts, and Microsoft recommends sequential test scenarios. Automated integration testing is deferred.
 
@@ -98,7 +99,7 @@ Each DbUp runner applies its own embedded scripts in numeric order, one transact
 1. `Orders.Migrations` creates the `orders` schema, orders, order lines, and order-side processed events.
 2. `Inventory.Migrations` creates the `inventory` schema, reservations, and inventory-side processed events.
 
-No inventory seed data is required: the demo uses a quantity-based reservation rule rather than stock levels.
+No inventory seed data is required: the demo uses a quantity-based rejection rule and random simulated availability rather than stock levels. Simulated replenishment only logs a request; it does not place an order or resume orders waiting for stock.
 
 Rerunning migrations skips journaled scripts and does not reset existing records. For subsequent changes after applying the scripts, add a new numbered script rather than editing an applied script.
 
@@ -143,7 +144,7 @@ dotnet run --project src\Orders.Api\Orders.Api.csproj --no-launch-profile --urls
 
 CAP creates its own tables under `cap_orders` in the orders database and `cap_inventory` in the inventory database; the SQL login must have permission to create them. Application services do not run DbUp migrations. Both hosts require the emulator connection when starting. Application container definitions and automated startup ordering remain future work.
 
-Automated testing will be addressed later; dedicated migration tests are not required.
+Focused tests cover the simulated availability decision and status transitions; broader automated testing remains deferred, and dedicated migration tests are not required.
 
 References:
 

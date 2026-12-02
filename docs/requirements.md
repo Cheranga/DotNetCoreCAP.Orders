@@ -27,8 +27,9 @@ storage providers.
 
 ASB will be used for message transport between the order management api and the inventory processing service.
 
-* The Orders API publishes `OrderSubmitted` to `accepted-orders`; the inventory service subscribes to it.
-* The inventory service publishes `OrderFulfilled` and `OrderRejected` to `order-status`; the Orders API subscribes to them.
+* The Orders API publishes `OrderSubmitted` to `inventory-work`; the inventory service subscribes to it.
+* Inventory publishes an internal `StockReplenishmentRequested` event to `inventory-work` when simulated stock is unavailable. A separate consumer group logs the simulated request without ordering stock.
+* The inventory service publishes `OrderAwaitingStock`, `OrderFulfilled`, and `OrderRejected` to `order-status`; the Orders API subscribes to them.
 * Emulator subscriptions use correlation rules matching the CAP event names. Contract types live in the `V1` namespace,
   while the event names match their CLR type names for CAP custom producer routing.
 
@@ -66,17 +67,18 @@ Preference is to use Podman for containerization.
 * An order may contain at most 50 lines, with a quantity from 1 through 100 per line.
 * Repeated SKU lines within one request are rejected as a validation error.
 * SKUs are strings in the format `ITEM-XXXXXX`, where each `X` is an ASCII digit.
-* Orders begin in `Created` and end in `Fulfilled` or `Rejected`.
+* Orders begin in `Created` and become `Fulfilled`, `Rejected`, or `AwaitingStock`. Awaiting orders remain in that state in this demo.
 * The inventory service records reservations rather than maintaining stock levels.
 * To demonstrate asynchronous rejection, reject the entire order if any item quantity exceeds 10. Create no successful reservation records for other items in a rejected order.
+* Otherwise randomly simulate stock availability: reserve all lines if available, or request simulated replenishment and mark the order `AwaitingStock` without creating reservations.
 * Quantities from 1 through 100 remain valid API input; quantities above 10 are rejected by the inventory service, not by the API.
 * The API provides `POST /orders` and `GET /orders/{orderId}` and is anonymous for this local demo.
-* The inventory service publishes the outcome and the API updates the order to `Fulfilled` or `Rejected`, including a reason for rejection.
+* The inventory service publishes the outcome and the API updates the order status, including a reason for rejection.
 * Client-provided idempotency keys are out of scope. Duplicate CAP deliveries must not create duplicate reservations or repeat business effects.
 
 ## Testing
 
-Automated testing is deferred for a later discussion. Dedicated DbUp migration tests are not required.
+Focused unit tests cover the simulated inventory decision and order-status transitions; broader automated testing is deferred. Dedicated DbUp migration tests are not required.
 
 ## Documentation
 

@@ -1,8 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using Orders.Inventory.Service.Models;
+using Orders.Inventory.Service.Domain;
 
-namespace Orders.Inventory.Service.Persistence.Configurations;
+namespace Orders.Inventory.Service.Infrastructure.Persistence.Configurations;
 
 /// <summary>Configures the reservation entity's database mapping.</summary>
 internal sealed class ReservationConfiguration : IEntityTypeConfiguration<Reservation>

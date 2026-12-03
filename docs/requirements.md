@@ -78,7 +78,7 @@ Preference is to use Podman for containerization.
 
 ## Testing
 
-Focused unit tests cover the simulated inventory decision and order-status transitions; broader automated testing is deferred. Dedicated DbUp migration tests are not required.
+Automated tests are out of scope for this demo and companion article. Verify the event flows manually using the local services.
 
 ## Documentation
 

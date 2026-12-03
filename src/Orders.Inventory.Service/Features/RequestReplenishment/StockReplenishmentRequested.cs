@@ -1,6 +1,6 @@
 using Orders.Contracts.V1;
 
-namespace Orders.Inventory.Service.Messaging;
+namespace Orders.Inventory.Service.Features.RequestReplenishment;
 
 /// <summary>Requests simulated stock replenishment within the inventory service.</summary>
 /// <param name="EventId">The stable event identifier.</param>

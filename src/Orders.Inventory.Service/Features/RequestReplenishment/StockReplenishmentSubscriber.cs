@@ -1,7 +1,7 @@
 using DotNetCore.CAP;
 using Microsoft.Extensions.Logging;
 
-namespace Orders.Inventory.Service.Messaging;
+namespace Orders.Inventory.Service.Features.RequestReplenishment;
 
 /// <summary>Demonstrates an internal consumer without placing a real stock order.</summary>
 /// <param name="logger">The application logger.</param>

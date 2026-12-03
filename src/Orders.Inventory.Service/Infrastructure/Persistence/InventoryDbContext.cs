@@ -1,8 +1,8 @@
 using Microsoft.EntityFrameworkCore;
-using Orders.Inventory.Service.Models;
-using Orders.Inventory.Service.Persistence.Configurations;
+using Orders.Inventory.Service.Domain;
+using Orders.Inventory.Service.Infrastructure.Persistence.Configurations;
 
-namespace Orders.Inventory.Service.Persistence;
+namespace Orders.Inventory.Service.Infrastructure.Persistence;
 
 /// <summary>Stores reservations in the inventory schema.</summary>
 /// <param name="options">The database options.</param>

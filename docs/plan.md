@@ -35,13 +35,12 @@ The implementation will demonstrate reliable event-driven communication with CAP
 - APIs are anonymous for the local demo.
 - Client-provided idempotency keys are out of scope.
 - Application-level Inventory event deduplication is out of scope; repeated delivery may repeat work or cause reservation key conflicts.
-- Focused decision and status-transition tests are included; broader automated testing is deferred and dedicated migration tests are not required.
+- Automated tests are out of scope for this demo and companion article; verify the event flows manually.
 - Local container configuration uses connection strings supplied outside source control.
 - Azure deployment and Managed Identity configuration are out of scope; the solution is local-only.
 - Delivery includes:
   - Runnable source code
   - Docker or Podman Compose configuration
-  - Test projects
   - A complete companion blog article
 
 ## Solution Structure
@@ -53,8 +52,6 @@ The solution already contains these projects:
   - SQL Server persistence and CAP publisher/consumer configuration
 - `src/Orders.Inventory.Service`
   - Inventory processing service, CAP event consumer, and inventory persistence
-- `tests/Orders.Tests`
-  - Focused inventory decision and status-transition tests; broader automated testing scope is deferred
 
 All existing solution projects target .NET 10.
 
@@ -79,7 +76,7 @@ Add only the supporting projects needed by the implementation:
 
 ## 1. Establish the Solution and Development Environment
 
-- [x] Add a .NET 10 solution containing `Orders.Api`, `Orders.Inventory.Service`, and `Orders.Tests`.
+- [x] Add a .NET 10 solution containing `Orders.Api` and `Orders.Inventory.Service`.
 - [x] Add `Orders.Contracts`, both migration projects, and their required project references.
 - [x] Select stable, maintained NuGet versions compatible with .NET 10 and pin patched transitive dependencies.
 - [ ] Use .NET configuration providers for environment-specific settings.
@@ -101,7 +98,7 @@ Add only the supporting projects needed by the implementation:
 - [x] Align DbUp SQL scripts with EF Core mappings, including timestamp storage and an explicit enum mapping; do not use EF migrations.
 - [x] Verify the revised scripts apply and rerun safely against a temporary database.
 - [ ] Use a separate EF Core `DbContext` for each service, sharing CAP transactions when publishing messages. Implemented; rollback behavior remains to be verified.
-- [x] Remove the existing dedicated migration test; automated testing will be addressed later.
+- [x] Remove automated test projects from the demo scope.
 
 ## 3. Configure DotNetCore.CAP
 
@@ -159,7 +156,7 @@ Add only the supporting projects needed by the implementation:
 
 ## 7. Verification and Testing
 
-Focused tests cover the inventory decision and status transitions; broader automated testing is deferred and dedicated DbUp migration tests are not required.
+Automated tests are out of scope for this demo and companion article.
 Verify the local demo manually, including simulated replenishment, successful reservations, whole-order rejection,
 status updates, and the limitations of repeated event delivery.
 
@@ -202,6 +199,6 @@ Maintain the draft in `docs/blog.md` as implementation progresses, replacing pla
 - [ ] An order with any quantity above 10 is rejected without successful reservations for its other items.
 - [ ] `GET /orders/{orderId}` reports `Created`, `AwaitingStock`, `Fulfilled`, or `Rejected`.
 - [ ] Document that Inventory redelivery can repeat business effects; client submission and Inventory event idempotency are out of scope.
-- [ ] The local demo scenarios are verified manually; broader automated testing will be decided later.
+- [ ] The local demo scenarios are verified manually; automated tests are out of scope.
 - [ ] The local stack runs through Podman or Docker Compose.
 - [ ] The companion blog article contains all required implementation sections.

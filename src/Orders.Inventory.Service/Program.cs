@@ -1,10 +1,17 @@
 using Microsoft.EntityFrameworkCore;
+using FluentValidation;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Orders.Inventory.Service.Messaging;
-using Orders.Inventory.Service.Persistence;
 using Orders.Contracts.V1;
+using Orders.Inventory.Service.Domain;
+using Orders.Inventory.Service.Features;
+using Orders.Inventory.Service.Features.AwaitingStock;
+using Orders.Inventory.Service.Features.FullfilledOrder;
+using Orders.Inventory.Service.Features.RejectedOrder;
+using Orders.Inventory.Service.Features.RequestReplenishment;
+using Orders.Inventory.Service.Features.SubmittedOrders;
+using Orders.Inventory.Service.Infrastructure.Persistence;
 
 var builder = Host.CreateApplicationBuilder(args);
 builder.Configuration.AddJsonFile("appsettings.json", optional: false, reloadOnChange: true)
@@ -18,6 +25,11 @@ var broker = builder.Configuration.GetConnectionString("AzureServiceBus")
              ?? throw new InvalidOperationException("ConnectionStrings:AzureServiceBus is required.");
 
 builder.Services.AddDbContext<InventoryDbContext>(options => options.UseSqlServer(connectionString));
+builder.Services.AddKeyedScoped<IInventoryOutcomeHandler, RejectedOrderHandler>(InventoryOutcome.Rejected);
+builder.Services.AddKeyedScoped<IInventoryOutcomeHandler, AwaitingStockOrderHandler>(InventoryOutcome.AwaitingStock);
+builder.Services.AddKeyedScoped<IInventoryOutcomeHandler, FulfilledOrderHandler>(InventoryOutcome.Fulfilled);
+builder.Services.AddScoped<InventoryOutcomeHandlerFactory>();
+builder.Services.AddScoped<IValidator<OrderSubmitted>, OrderSubmittedValidator>();
 builder.Services.AddScoped<OrderSubmittedSubscriber>();
 builder.Services.AddScoped<StockReplenishmentSubscriber>();
 builder.Services.AddCap(options =>

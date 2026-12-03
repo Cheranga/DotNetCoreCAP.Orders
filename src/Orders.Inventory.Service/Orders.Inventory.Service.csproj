@@ -24,7 +24,12 @@
         <PackageReference Include="DotNetCore.CAP" />
         <PackageReference Include="DotNetCore.CAP.AzureServiceBus" />
         <PackageReference Include="DotNetCore.CAP.SqlServer" />
+        <PackageReference Include="FluentValidation" />
         <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <Folder Include="Infrastructure\" />
     </ItemGroup>
 
 </Project>

@@ -85,11 +85,13 @@ CAP creates its own `Published` and `Received` storage tables under the configur
 
 The Orders API validates the request, saves the order, then publishes `OrderSubmitted` through CAP in the same CAP-enabled transaction.
 
-The Inventory service validates the event again at its boundary, then makes an all-or-nothing decision:
+The Inventory service uses FluentValidation to validate the event again at its boundary, before opening a transaction, then makes an all-or-nothing decision:
 
 - If any quantity exceeds 10, publish `OrderRejected`; create no reservations.
 - Otherwise, randomly simulate availability. If available, record all reservations and publish `OrderFulfilled`.
 - If unavailable, publish an internal `StockReplenishmentRequested` and an `OrderAwaitingStock` integration event. No reservations are created.
+
+One CAP subscriber makes the decision and uses a scoped factory to resolve the outcome handler through enum-keyed dependency injection. These handlers are ordinary scoped services, not competing CAP subscribers. They publish within the subscriber's transaction, and the fulfillment handler uses the same scoped database context.
 
 Reservation writes, when present, and outgoing messages are handled together in a CAP-enabled transaction. This demo does not perform application-level deduplication of submitted events. A redelivery can make a different random decision, publish additional events, or hit the reservation primary key if reservations already exist. CAP's outbox and received-message storage do not guarantee exactly-once business effects.
 
@@ -271,7 +273,7 @@ The order may initially be `Created`; repeat the lookup after inventory processe
 
 ## What this demo deliberately leaves out
 
-This is a local learning project, not a production design. Availability is random and does not model real stock or concurrent allocation. Replenishment only writes a log and does not resume waiting orders. The API is anonymous, client-request and Inventory consumer idempotency are out of scope, and the Azure Service Bus emulator is for development and testing rather than durable production messaging. Focused decision tests exist; separate-database end-to-end verification, rollback, failure-path, and concurrency checks remain.
+This is a local learning project, not a production design. Availability is random and does not model real stock or concurrent allocation. Replenishment only writes a log and does not resume waiting orders. The API is anonymous, client-request and Inventory consumer idempotency are out of scope, and the Azure Service Bus emulator is for development and testing rather than durable production messaging. Automated tests are outside this demo's scope; separate-database end-to-end verification, rollback, failure-path, and concurrency checks remain.
 
 Those limitations are useful discussion points, too. A production system would need to revisit authentication, real inventory concurrency, deployment, observability, retry and dead-letter policy, and automated testing.
 

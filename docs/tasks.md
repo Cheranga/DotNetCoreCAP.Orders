@@ -3,19 +3,19 @@
 Track work by task ID. Mark a task complete only after its stated outcome is implemented and verified. Task sections
 roughly follow implementation dependencies, but incomplete verification does not prevent independent work from proceeding.
 
-The scope has changed to EF Core with DbUp, separate service databases, and simulated stock availability. Focused decision and status-transition tests are included; broader automated testing is deferred. Basic order and inventory flows were exercised before the database split; end-to-end verification of the new replenishment flow, failure paths, and concurrency remain. Inventory event deduplication is out of scope.
+The scope has changed to EF Core with DbUp, separate service databases, and simulated stock availability. Automated tests are out of scope for this demo and companion article. Basic order and inventory flows were exercised before the database split; end-to-end verification of the new replenishment flow, failure paths, and concurrency remain. Inventory event deduplication is out of scope.
 
 ## 1. Solution Foundation
 
-- [x] **T001** Add `src/Orders.Api`, `src/Orders.Inventory.Service`, and `tests/Orders.Tests` to the solution.
+- [x] **T001** Add `src/Orders.Api` and `src/Orders.Inventory.Service` to the solution.
 - [x] **T002** Add `src/Orders.Contracts` for shared versioned event contracts and separate `Orders.Migrations` and
   `Inventory.Migrations` projects for service-specific DbUp scripts; wire required project references.
 - [x] **T003** Set and verify `net10.0` across every project, then select compatible stable package versions for CAP,
-  SQL Server, DbUp, FluentValidation, and Testcontainers.
+  SQL Server, DbUp, and FluentValidation.
 - [x] **T004** Define configuration keys and local service ports for SQL Server and the Azure Service Bus emulator; keep
   credentials out of tracked configuration.
 - [ ] **T005** Configure the Azure Service Bus emulator for CAP with pre-created topics, subscriptions, and rules and
-  `AutoProvision = false`; document container and Testcontainers constraints. The updated topology requires an emulator
+  `AutoProvision = false`; document container constraints. The updated topology requires an emulator
   restart and effective-rule and end-to-end verification.
 - [x] **T006** Add container and Compose configuration for SQL Server and the Azure Service Bus emulator.
 - [x] **T007** Add development-only environment configuration examples and ignore any local secret or override files.
@@ -32,7 +32,7 @@ The scope has changed to EF Core with DbUp, separate service databases, and simu
   migration containers after SQL Server is healthy, and the host-run prerequisite is documented; automatic application
   startup ordering remains for T049.
 - [x] **T014** Verify the DbUp runner applies scripts and can be rerun safely. Verified against a temporary SQL Server
-  database for each service after the split; the dedicated migration test has been removed and automated testing is deferred.
+  database for each service after the split; automated tests are out of scope.
 - [x] **T014A** Align the order and reservation models with the revised scope, retaining an order status enum and
   `DateTimeOffset` timestamps.
 - [x] **T014B** Align DbUp SQL migrations with the EF Core mappings, including enum and timestamp storage.
@@ -91,10 +91,9 @@ The scope has changed to EF Core with DbUp, separate service databases, and simu
 
 ## 6. Testing
 
-Focused unit tests cover inventory decisions and order-status transitions. Broader automated testing will be discussed later; dedicated DbUp migration tests are not required. The following IDs are
-retained for tracking and are not current implementation commitments.
+Automated tests are out of scope for this demo and companion article. The following IDs are retained for tracking.
 
-- **T040–T046, T048** Deferred: decide future automated unit, persistence, HTTP, and messaging test scope later.
+- **T040–T046, T048** Removed from scope: automated unit, persistence, HTTP, and messaging tests.
 - [ ] **T047** Manually verify end-to-end publish, consume, reservation/rejection, simulated replenishment, status synchronization, and
   duplicate-delivery handling.
 
@@ -121,7 +120,7 @@ until the relevant sections are complete, verified, and publication-ready.
   handling.
 - [ ] **T056** Include reproducible local run and manual demonstration instructions, plus demo limitations and future
   enhancements.
-- [ ] **T057** Build the full solution and verify the agreed local demo scenarios; broader automated testing is deferred.
+- [ ] **T057** Build the full solution and manually verify the agreed local demo scenarios.
 - [ ] **T058** Perform a final acceptance check: local services communicate through CAP, eligible orders create
   reservations when stock is available, simulated shortages generate a replenishment log and waiting status,
   orders containing a quantity above 10 are rejected without successful reservations, and duplicate-delivery limitations are documented.

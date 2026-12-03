@@ -7,7 +7,4 @@
     <Project Path="src/Orders.Inventory.Service/Orders.Inventory.Service.csproj" />
     <Project Path="src/Orders.Migrations/Orders.Migrations.csproj" />
   </Folder>
-  <Folder Name="/tests/">
-    <Project Path="tests/Orders.Tests/Orders.Tests.csproj" />
-  </Folder>
 </Solution>

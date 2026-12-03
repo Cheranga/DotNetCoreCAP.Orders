@@ -13,3 +13,7 @@ Content-Type: application/json
     }
   ]
 }
+
+### Get order (set orderId to the ID returned by the POST)
+GET {{baseUrl}}/orders/{{orderId}}
+Accept: application/json

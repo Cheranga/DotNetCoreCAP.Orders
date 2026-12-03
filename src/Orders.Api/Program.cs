@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.SqlClient;
 using Orders.Api.Features;
 using Orders.Api.Features.AwaitingStock;
 using Orders.Api.Features.CreateOrder;
@@ -12,6 +13,10 @@ using Orders.Contracts.V1;
 var builder = WebApplication.CreateBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("OrdersDb")
     ?? throw new InvalidOperationException("ConnectionStrings:OrdersDb is required.");
+if (builder.Configuration["Database:SqlPassword"] is { } sqlPassword)
+{
+    connectionString = new SqlConnectionStringBuilder(connectionString) { Password = sqlPassword }.ConnectionString;
+}
 var broker = builder.Configuration.GetConnectionString("AzureServiceBus")
     ?? throw new InvalidOperationException("ConnectionStrings:AzureServiceBusis required.");
 

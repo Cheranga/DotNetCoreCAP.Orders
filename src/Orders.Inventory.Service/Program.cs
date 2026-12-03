@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.SqlClient;
 using FluentValidation;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,6 +22,10 @@ builder.Configuration.AddJsonFile("appsettings.json", optional: false, reloadOnC
 builder.Configuration.AddUserSecrets<Program>();
 var connectionString = builder.Configuration.GetConnectionString("InventoryDb")
                        ?? throw new InvalidOperationException("ConnectionStrings:InventoryDb is required.");
+if (builder.Configuration["Database:SqlPassword"] is { } sqlPassword)
+{
+    connectionString = new SqlConnectionStringBuilder(connectionString) { Password = sqlPassword }.ConnectionString;
+}
 var broker = builder.Configuration.GetConnectionString("AzureServiceBus")
              ?? throw new InvalidOperationException("ConnectionStrings:AzureServiceBus is required.");
 

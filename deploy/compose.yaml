@@ -44,6 +44,42 @@ services:
     networks:
       - orders-local
 
+  orders-api:
+    build:
+      context: ..
+      dockerfile: src/Orders.Api/Dockerfile
+    depends_on:
+      orders-migrations:
+        condition: service_completed_successfully
+      servicebus-emulator:
+        condition: service_started
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__OrdersDb: "Server=sqlserver,1433;Database=Orders;User Id=sa;Encrypt=True;TrustServerCertificate=True"
+      Database__SqlPassword: ${MSSQL_SA_PASSWORD:?Set a strong local-only SA password}
+      ConnectionStrings__AzureServiceBus: "Endpoint=sb://servicebus-emulator;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;"
+    ports:
+      - "${ORDERS_API_HOST_PORT:-5187}:8080"
+    networks:
+      - orders-local
+
+  inventory-service:
+    build:
+      context: ..
+      dockerfile: src/Orders.Inventory.Service/Dockerfile
+    depends_on:
+      inventory-migrations:
+        condition: service_completed_successfully
+      servicebus-emulator:
+        condition: service_started
+    environment:
+      DOTNET_ENVIRONMENT: Development
+      ConnectionStrings__InventoryDb: "Server=sqlserver,1433;Database=Inventory;User Id=sa;Encrypt=True;TrustServerCertificate=True"
+      Database__SqlPassword: ${MSSQL_SA_PASSWORD:?Set a strong local-only SA password}
+      ConnectionStrings__AzureServiceBus: "Endpoint=sb://servicebus-emulator;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;"
+    networks:
+      - orders-local
+
   servicebus-emulator:
     image: mcr.microsoft.com/azure-messaging/servicebus-emulator:latest
     depends_on:

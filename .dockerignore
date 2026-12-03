@@ -22,3 +22,15 @@ src/Orders.Migrations/*
 !src/Orders.Migrations/Scripts/
 src/Orders.Migrations/Scripts/*
 !src/Orders.Migrations/Scripts/*.sql
+!src/Orders.Contracts/
+!src/Orders.Contracts/**
+!src/Orders.Api/
+!src/Orders.Api/**
+!src/Orders.Inventory.Service/
+!src/Orders.Inventory.Service/**
+**/bin/
+**/obj/
+**/Properties/launchSettings.json
+**/appsettings.*.json
+**/*.user
+**/.env

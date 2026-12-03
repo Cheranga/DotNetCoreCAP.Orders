@@ -17,10 +17,3 @@ CREATE TABLE [orders].[OrderLines]
     CONSTRAINT [PK_OrderLines] PRIMARY KEY ([OrderId], [Sku]),
     CONSTRAINT [FK_OrderLines_Orders] FOREIGN KEY ([OrderId]) REFERENCES [orders].[Orders] ([Id])
 );
-
-CREATE TABLE [orders].[ProcessedEvents]
-(
-    [EventId] NVARCHAR(128) NOT NULL,
-    [ProcessedAtUtc] DATETIMEOFFSET(7) NOT NULL,
-    CONSTRAINT [PK_Orders_ProcessedEvents] PRIMARY KEY ([EventId])
-);

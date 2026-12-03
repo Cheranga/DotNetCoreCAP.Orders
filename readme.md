@@ -2,8 +2,6 @@
 
 *A small .NET demo of transactional messaging with DotNetCore.CAP, SQL Server, and Azure Service Bus.*
 
-> **Demo status:** The containerized flow has been exercised with separate databases and all three order outcomes. Rollback, failure paths, and concurrency are still to explore.
-
 Imagine your API saves an order, then crashes before telling Inventory about it. The customer has an order. Inventory has no idea it exists.
 
 That little gap between a database write and a message publish is what we'll explore. We'll follow an order through two .NET services, see how CAP's outbox helps, and run the whole thing locally.
